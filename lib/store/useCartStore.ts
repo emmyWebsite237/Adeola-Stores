@@ -41,7 +41,8 @@ const VAT_RATE = 0.075; // 7.5%
 
 const VALID_COUPONS: Record<string, Coupon> = {
   WELCOME10: { code: 'WELCOME10', type: 'percent', value: 10 },
-  ADEOLA5: { code: 'ADEOLA5', type: 'percent', value: 5 },
+  LADYDEE5: { code: 'LADYDEE5', type: 'percent', value: 5 },
+  ADEOLA5: { code: 'LADYDEE5', type: 'percent', value: 5 },
   FREEDEL: { code: 'FREEDEL', type: 'fixed', value: 2000, minSubtotal: 20000 },
 };
 

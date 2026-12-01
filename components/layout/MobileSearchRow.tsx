@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, X, ArrowRight } from 'lucide-react';
-import { PRODUCTS } from '@/data/products';
+import { useStoreProducts } from '@/lib/useStoreProducts';
 import { formatNaira } from '@/lib/utils';
 import Link from 'next/link';
 
@@ -11,12 +11,13 @@ const POPULAR_SEARCHES = ['Rice', 'Indomie', 'Milk', 'Vegetable Oil', 'Spaghetti
 
 export default function MobileSearchRow() {
   const router = useRouter();
+  const { products } = useStoreProducts();
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const filteredProducts = query.trim()
-    ? PRODUCTS.filter((p) =>
+    ? products.filter((p) =>
         p.name.toLowerCase().includes(query.toLowerCase()) ||
         p.category.toLowerCase().includes(query.toLowerCase()) ||
         p.short.toLowerCase().includes(query.toLowerCase())

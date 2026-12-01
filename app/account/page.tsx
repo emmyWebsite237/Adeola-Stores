@@ -26,10 +26,16 @@ import {
   Lock,
   Calendar,
   Sparkles,
-  X
+  X,
+  Eye,
+  Gift,
+  Copy,
+  Check,
+  Share2,
+  Users
 } from 'lucide-react';
 import { formatNaira } from '@/lib/utils';
-import { PRODUCTS } from '@/data/products';
+import { useStoreProducts } from '@/lib/useStoreProducts';
 import ProductCard from '@/components/product/ProductCard';
 import { useCartStore } from '@/lib/store/useCartStore';
 import { openPaystackModal } from '@/lib/paystack';
@@ -46,14 +52,26 @@ import {
 
 export default function AccountPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'orders' | 'wallet' | 'profile' | 'addresses' | 'wishlist'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'wallet' | 'referrals' | 'profile' | 'addresses' | 'wishlist'>('orders');
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [orders, setOrders] = useState<StoreOrderRecord[]>([]);
   const [expandedOrderRef, setExpandedOrderRef] = useState<string | null>(null);
+  const [previewOrder, setPreviewOrder] = useState<StoreOrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Referral Hosting State
+  const [referralRoster, setReferralRoster] = useState<any[]>([]);
+  const [referralStats, setReferralStats] = useState({
+    totalInvited: 0,
+    rewardedCount: 0,
+    pendingCount: 0,
+    totalEarned: 0,
+    rewardPerReferral: 100,
+  });
+  const [copiedRefLink, setCopiedRefLink] = useState(false);
 
   // Profile form state
   const [phone, setPhone] = useState('');
@@ -76,8 +94,9 @@ export default function AccountPage() {
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
 
+  const { products } = useStoreProducts();
   const wishlist = useCartStore((s) => s.wishlist);
-  const wishedProducts = PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const wishedProducts = products.filter((p) => wishlist.includes(p.id));
 
   const loadAccountData = async (currentUser: any) => {
     try {
@@ -97,9 +116,6 @@ export default function AccountPage() {
       // Fetch user's orders from Supabase
       const liveOrders = await fetchLiveOrders(currentUser.email);
       setOrders(liveOrders);
-      if (liveOrders.length > 0) {
-        setExpandedOrderRef(liveOrders[0].reference);
-      }
 
       // Fetch wallet transactions
       const { data: txs } = await supabase
@@ -111,6 +127,18 @@ export default function AccountPage() {
       if (txs) {
         setWalletTransactions(txs);
       }
+
+      // Fetch referral roster & stats
+      try {
+        const refRes = await fetch(`/api/referrals?userId=${encodeURIComponent(currentUser.id)}`, {
+          cache: 'no-store',
+        });
+        if (refRes.ok) {
+          const refData = await refRes.json();
+          if (Array.isArray(refData.roster)) setReferralRoster(refData.roster);
+          if (refData.stats) setReferralStats(refData.stats);
+        }
+      } catch {}
     } catch (err) {
       console.error('[Account Init Error]:', err);
     }
@@ -550,6 +578,18 @@ export default function AccountPage() {
         </button>
 
         <button
+          onClick={() => setActiveTab('referrals')}
+          className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all flex-shrink-0 cursor-pointer ${
+            activeTab === 'referrals'
+              ? 'bg-brand-green text-white shadow-sm'
+              : 'bg-white text-brand-muted hover:text-brand-ink border border-brand-line'
+          }`}
+        >
+          <Gift className="w-4 h-4 text-amber-500" />
+          <span>Refer &amp; Earn ₦100</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('profile')}
           className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all flex-shrink-0 cursor-pointer ${
             activeTab === 'profile'
@@ -586,7 +626,7 @@ export default function AccountPage() {
         </button>
       </div>
 
-      {/* TAB 1: ORDERS */}
+      {/* TAB 1: ORDERS (Line-by-Line Arrangement with Preview Status Button) */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
           {orders.length === 0 ? (
@@ -608,88 +648,143 @@ export default function AccountPage() {
               </Link>
             </div>
           ) : (
-            <div className="space-y-4">
-              {orders.map((ord) => {
-                const isExpanded = expandedOrderRef === ord.reference;
-                return (
-                  <div
-                    key={ord.reference}
-                    className="bg-white rounded-3xl border border-brand-line shadow-soft overflow-hidden transition-all"
-                  >
-                    <div
-                      onClick={() => setExpandedOrderRef(isExpanded ? null : ord.reference)}
-                      className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/60 transition-colors"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono font-extrabold text-sm text-brand-ink">
+            <div className="bg-white rounded-3xl border border-brand-line shadow-soft overflow-hidden">
+              {/* Line-by-Line Desktop Header Row */}
+              <div className="hidden md:grid md:grid-cols-12 gap-3 px-6 py-3.5 bg-slate-50 border-b border-brand-line-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                <div className="col-span-3">Order Ref &amp; Date</div>
+                <div className="col-span-2">Items</div>
+                <div className="col-span-2">Payment</div>
+                <div className="col-span-2">Status</div>
+                <div className="col-span-1 text-right">Total</div>
+                <div className="col-span-2 text-right">Actions</div>
+              </div>
+
+              <div className="divide-y divide-brand-line-2">
+                {orders.map((ord) => {
+                  const isExpanded = expandedOrderRef === ord.reference;
+                  return (
+                    <div key={ord.reference} className="transition-colors">
+                      {/* Single Compact Line Row */}
+                      <div className="px-4 sm:px-6 py-4 grid grid-cols-1 md:grid-cols-12 gap-3 md:items-center hover:bg-slate-50/70 transition-colors">
+                        <div className="md:col-span-3 min-w-0">
+                          <span className="font-mono font-extrabold text-xs sm:text-sm text-brand-ink block truncate">
                             #{ord.reference}
                           </span>
+                          <span className="text-[11px] text-brand-muted block">
+                            {new Date(ord.created_at).toLocaleDateString('en-GB', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+
+                        <div className="md:col-span-2 flex md:block items-center justify-between text-xs">
+                          <span className="md:hidden text-brand-muted font-semibold">Items:</span>
+                          <span className="font-bold text-slate-700">{ord.items.length} item{ord.items.length === 1 ? '' : 's'}</span>
+                        </div>
+
+                        <div className="md:col-span-2 flex md:block items-center justify-between text-xs">
+                          <span className="md:hidden text-brand-muted font-semibold">Payment:</span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-slate-700 truncate max-w-[110px]">
+                              {ord.payment_method}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                ord.payment_status === 'paid'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {ord.payment_status}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="md:col-span-2 flex md:block items-center justify-between">
+                          <span className="md:hidden text-xs text-brand-muted font-semibold">Status:</span>
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                            className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${
                               ord.fulfillment_status === 'delivered'
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : ord.fulfillment_status === 'out_for_delivery'
                                 ? 'bg-blue-100 text-blue-800'
+                                : ord.fulfillment_status === 'processing'
+                                ? 'bg-purple-100 text-purple-800'
                                 : 'bg-amber-100 text-amber-800'
                             }`}
                           >
                             {ord.fulfillment_status.replace(/_/g, ' ')}
                           </span>
                         </div>
-                        <p className="text-xs text-brand-muted">
-                          {new Date(ord.created_at).toLocaleDateString('en-GB', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })} &bull; {ord.items.length} items &bull; {ord.payment_method}
-                        </p>
+
+                        <div className="md:col-span-1 flex md:block items-center justify-between md:text-right">
+                          <span className="md:hidden text-xs text-brand-muted font-semibold">Total:</span>
+                          <span className="text-sm font-extrabold text-brand-green">
+                            ₦{Number(ord.total).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <div className="md:col-span-2 flex items-center justify-end gap-2 pt-1 md:pt-0">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewOrder(ord)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-green-soft hover:bg-brand-green text-brand-green hover:text-white font-extrabold text-[11px] border border-emerald-200 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Preview Status</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setExpandedOrderRef(isExpanded ? null : ord.reference)}
+                            aria-label="Toggle order details"
+                            className="p-1.5 rounded-full hover:bg-slate-200/70 text-brand-muted transition-colors cursor-pointer"
+                          >
+                            <ChevronDown className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-4">
-                        <span className="text-base font-extrabold text-brand-green">
-                          ₦{Number(ord.total).toLocaleString()}
-                        </span>
-                        <ChevronDown className={`w-4 h-4 text-brand-muted transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                      </div>
+                      {/* Expandable Line-Item Receipt Drawer */}
+                      {isExpanded && (
+                        <div className="px-5 sm:px-6 pb-5 pt-3 border-t border-brand-line-2 bg-slate-50/70 space-y-4 text-xs">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                              <span className="font-bold text-slate-700 block mb-1">Dispatch Destination:</span>
+                              <p className="text-slate-600">{ord.delivery_address}</p>
+                              <p className="text-slate-500 font-medium">{ord.delivery_zone}</p>
+                              <p className="text-slate-500 mt-1">Recipient: {ord.customer_name} ({ord.customer_phone})</p>
+                            </div>
+                            <div>
+                              <span className="font-bold text-slate-700 block mb-1">Settlement Details:</span>
+                              <p className="text-slate-600">Method: <strong>{ord.payment_method}</strong></p>
+                              <p className="text-slate-600">Subtotal: ₦{Number(ord.subtotal).toLocaleString()}</p>
+                              <p className="text-slate-600">Delivery Fee: ₦{Number(ord.delivery_fee).toLocaleString()}</p>
+                              <p className="text-emerald-700 font-bold text-sm mt-1">Total Paid: ₦{Number(ord.total).toLocaleString()}</p>
+                            </div>
+                          </div>
+
+                          <div className="border-t border-slate-200 pt-3">
+                            <span className="font-bold text-slate-700 block mb-2">Baskets &amp; Produce:</span>
+                            <div className="space-y-1.5">
+                              {ord.items.map((it, idx) => (
+                                <div key={idx} className="flex justify-between text-slate-600">
+                                  <span>{it.name} &times; {it.qty}</span>
+                                  <span className="font-semibold">₦{(it.price * it.qty).toLocaleString()}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-
-                    {isExpanded && (
-                      <div className="px-5 pb-6 pt-2 border-t border-brand-line-2 bg-slate-50/50 space-y-4 text-xs">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                          <div>
-                            <span className="font-bold text-slate-700 block mb-1">Dispatch Destination:</span>
-                            <p className="text-slate-600">{ord.delivery_address}</p>
-                            <p className="text-slate-500 font-medium">{ord.delivery_zone}</p>
-                            <p className="text-slate-500 mt-1">Recipient: {ord.customer_name} ({ord.customer_phone})</p>
-                          </div>
-                          <div>
-                            <span className="font-bold text-slate-700 block mb-1">Settlement Details:</span>
-                            <p className="text-slate-600">Method: <strong>{ord.payment_method}</strong></p>
-                            <p className="text-slate-600">Subtotal: ₦{Number(ord.subtotal).toLocaleString()}</p>
-                            <p className="text-slate-600">Delivery Fee: ₦{Number(ord.delivery_fee).toLocaleString()}</p>
-                            <p className="text-emerald-700 font-bold text-sm mt-1">Total Paid: ₦{Number(ord.total).toLocaleString()}</p>
-                          </div>
-                        </div>
-
-                        <div className="border-t border-slate-200 pt-3">
-                          <span className="font-bold text-slate-700 block mb-2">Baskets &amp; Produce:</span>
-                          <div className="space-y-1.5">
-                            {ord.items.map((it, idx) => (
-                              <div key={idx} className="flex justify-between text-slate-600">
-                                <span>{it.name} &times; {it.qty}</span>
-                                <span className="font-semibold">₦{(it.price * it.qty).toLocaleString()}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -785,6 +880,155 @@ export default function AccountPage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* TAB 2B: REFERRAL HOSTING (REFER & EARN ₦100) */}
+      {activeTab === 'referrals' && (
+        <div className="space-y-6 max-w-3xl">
+          {(() => {
+            const refCode = profile?.username || user?.user_metadata?.username || user?.id || '';
+            const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ladydeeminimartstores.vercel.app';
+            const referralUrl = `${origin}/signup?ref=${encodeURIComponent(refCode)}`;
+            const waShareUrl = `https://wa.me/?text=${encodeURIComponent(
+              `Shop fresh Lagos foodstuffs & 1-click recipe packs at Ladydee Minimart! Sign up with my referral link: ${referralUrl}`
+            )}`;
+
+            return (
+              <>
+                <div className="bg-gradient-to-br from-emerald-950 via-[#14532d] to-teal-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+                  <div className="relative z-10 space-y-4">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-amber-950 text-[11px] font-black uppercase tracking-wider">
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>Referral Hosting Program</span>
+                    </div>
+
+                    <div>
+                      <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                        Refer Friends &amp; Earn ₦100 Per First Order
+                      </h2>
+                      <p className="text-xs sm:text-sm text-emerald-100/90 mt-1.5 max-w-xl leading-relaxed">
+                        Share your personal Ladydee link. Once your friend signs up with your link and completes their <strong>first successful Paystack order</strong>, a ₦100 token is automatically credited straight into your Ladydee Wallet!
+                      </p>
+                    </div>
+
+                    {/* Personal Referral Link Box */}
+                    <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                      <input
+                        type="text"
+                        readOnly
+                        value={referralUrl}
+                        className="flex-1 bg-transparent text-xs font-mono text-white px-2 py-1.5 outline-none truncate"
+                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(referralUrl);
+                            setCopiedRefLink(true);
+                            setTimeout(() => setCopiedRefLink(false), 2000);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                        >
+                          {copiedRefLink ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </button>
+
+                        <a
+                          href={waShareUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-colors"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>WhatsApp</span>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Referral Metrics */}
+                <div className="grid grid-cols-3 gap-3 sm:gap-4">
+                  <div className="bg-white rounded-2xl border border-brand-line p-4 text-center shadow-soft">
+                    <span className="text-[11px] font-bold text-brand-muted uppercase block">Friends Joined</span>
+                    <span className="text-xl sm:text-2xl font-black text-brand-ink mt-1 block">
+                      {referralStats.totalInvited}
+                    </span>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-brand-line p-4 text-center shadow-soft">
+                    <span className="text-[11px] font-bold text-brand-muted uppercase block">Paid 1st Orders</span>
+                    <span className="text-xl sm:text-2xl font-black text-brand-green mt-1 block">
+                      {referralStats.rewardedCount}
+                    </span>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 text-center shadow-soft">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase block">Total Earned</span>
+                    <span className="text-xl sm:text-2xl font-black text-brand-green mt-1 block">
+                      ₦{referralStats.totalEarned.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Line-by-Line Referral Activity */}
+                <div className="bg-white rounded-3xl border border-brand-line p-6 shadow-soft space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-brand-ink uppercase tracking-wider flex items-center gap-2">
+                      <Users className="w-4 h-4 text-brand-green" />
+                      Invited Shoppers &amp; Payout Status
+                    </h3>
+                    <span className="text-[11px] font-bold text-brand-muted">
+                      ₦100 credited on 1st successful Paystack order
+                    </span>
+                  </div>
+
+                  {referralRoster.length === 0 ? (
+                    <div className="text-center py-8 text-xs text-brand-muted">
+                      No invited shoppers yet. Copy your referral link above and share it with friends or estate neighbors!
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-brand-line-2">
+                      {referralRoster.map((entry, idx) => (
+                        <div key={entry.referredUserId || idx} className="py-3 flex items-center justify-between gap-3 text-xs">
+                          <div className="min-w-0">
+                            <span className="font-bold text-slate-800 block truncate">
+                              {entry.referredName || entry.referredEmail}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              Joined {new Date(entry.signedUpAt).toLocaleDateString('en-GB', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })}
+                              {entry.firstOrderRef ? ` • Order #${entry.firstOrderRef}` : ''}
+                            </span>
+                          </div>
+                          {entry.status === 'rewarded' ? (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px] shrink-0">
+                              +₦100 Credited
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px] shrink-0">
+                              Awaiting 1st Paystack Order
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -1175,6 +1419,138 @@ export default function AccountPage() {
             <p className="text-[10px] text-center text-slate-400">
               Signed in with Google? Your Google round profile picture is automatically used.
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Order Status Preview Modal */}
+      {previewOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-7 shadow-2xl border border-emerald-100 relative max-h-[90vh] overflow-y-auto space-y-5">
+            <button
+              type="button"
+              onClick={() => setPreviewOrder(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              aria-label="Close order preview"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider text-brand-green bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                Live Order Status Preview
+              </span>
+              <h3 className="text-lg font-extrabold text-brand-ink mt-2 font-mono">
+                Order #{previewOrder.reference}
+              </h3>
+              <p className="text-xs text-brand-muted">
+                Placed on{' '}
+                {new Date(previewOrder.created_at).toLocaleDateString('en-GB', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+            </div>
+
+            {/* 4-Step Visual Progress Stepper */}
+            {(() => {
+              const statusOrder = ['confirmed', 'processing', 'out_for_delivery', 'delivered'];
+              const currentIdx = Math.max(
+                0,
+                statusOrder.indexOf((previewOrder.fulfillment_status || 'confirmed').toLowerCase())
+              );
+              const steps = [
+                { key: 'confirmed', label: 'Order Confirmed', desc: 'Payment & basket logged' },
+                { key: 'processing', label: 'Packing Items', desc: 'Sealed & checked at hub' },
+                { key: 'out_for_delivery', label: 'Out for Delivery', desc: 'Rider en route to your zone' },
+                { key: 'delivered', label: 'Delivered', desc: 'Handed over at doorstep' },
+              ];
+
+              return (
+                <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+                  {steps.map((st, idx) => {
+                    const done = idx <= currentIdx;
+                    const active = idx === currentIdx;
+                    return (
+                      <div key={st.key} className="flex items-start gap-3">
+                        <div
+                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[11px] font-black mt-0.5 ${
+                            done
+                              ? 'bg-brand-green text-white shadow-sm'
+                              : 'bg-slate-200 text-slate-500'
+                          }`}
+                        >
+                          {done ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : idx + 1}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className={`text-xs font-extrabold ${done ? 'text-brand-ink' : 'text-slate-400'}`}>
+                              {st.label}
+                            </span>
+                            {active && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black uppercase">
+                                Current Stage
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500">{st.desc}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {/* Delivery & Payment Snapshot */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-emerald-50/40 border border-emerald-100 rounded-2xl p-4">
+              <div>
+                <span className="font-bold text-slate-700 block mb-1">Delivery Address</span>
+                <p className="text-slate-600">{previewOrder.delivery_address}</p>
+                <p className="text-brand-green font-semibold mt-0.5">{previewOrder.delivery_zone}</p>
+              </div>
+              <div>
+                <span className="font-bold text-slate-700 block mb-1">Payment Summary</span>
+                <p className="text-slate-600">{previewOrder.payment_method}</p>
+                <p className="text-slate-600">
+                  Status:{' '}
+                  <strong className={previewOrder.payment_status === 'paid' ? 'text-emerald-700' : 'text-amber-700'}>
+                    {previewOrder.payment_status.toUpperCase()}
+                  </strong>
+                </p>
+                <p className="text-brand-green font-black text-sm mt-1">
+                  Total: ₦{Number(previewOrder.total).toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            {/* Items Summary */}
+            <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
+              <span className="font-extrabold text-slate-700 block">
+                Items in Order ({previewOrder.items.length})
+              </span>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                {previewOrder.items.map((it, idx) => (
+                  <div key={idx} className="flex justify-between text-slate-600">
+                    <span className="truncate pr-2">{it.name} &times; {it.qty}</span>
+                    <span className="font-bold text-slate-800 shrink-0">
+                      ₦{(Number(it.price) * Number(it.qty)).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPreviewOrder(null)}
+              className="w-full py-2.5 rounded-2xl bg-brand-green hover:bg-brand-green-dark text-white font-bold text-xs transition-colors cursor-pointer"
+            >
+              Close Preview
+            </button>
           </div>
         </div>
       )}

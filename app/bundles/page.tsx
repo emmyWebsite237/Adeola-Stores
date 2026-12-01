@@ -2,19 +2,35 @@
 
 import { useState } from 'react';
 import { Tag, Check, ShoppingBag, ShieldCheck, Truck } from 'lucide-react';
-import { BUNDLE_PACKS } from '@/data/bundles';
-import { PRODUCTS } from '@/data/products';
+import { BUNDLE_PACKS, BundlePack } from '@/data/bundles';
 import { formatNaira } from '@/lib/utils';
 import { useCartStore } from '@/lib/store/useCartStore';
+import { Product } from '@/types/product';
 
 export default function BundlesPage() {
   const [addedBundleId, setAddedBundleId] = useState<string | null>(null);
   const addItem = useCartStore((s) => s.addItem);
 
-  const handleAddBundle = (bundleId: string) => {
-    // Add sample items matching bundle
-    PRODUCTS.slice(0, 4).forEach((p) => addItem(p, 1));
-    setAddedBundleId(bundleId);
+  const handleAddBundle = (bundle: BundlePack) => {
+    const bundleProduct: Product = {
+      id: `bundle-${bundle.id}`,
+      name: bundle.name,
+      category: 'household-bundles',
+      price: bundle.price,
+      oldPrice: bundle.oldPrice,
+      size: `${bundle.items.length}-Item Bundle Pack`,
+      image: bundle.image || '/images/scene-hero.png',
+      rating: 4.9,
+      reviewCount: 24,
+      stock: 50,
+      badge: 'deal',
+      short: bundle.tagline,
+      description: `Includes: ${bundle.items.map((it) => `${it.name} (${it.size})`).join(', ')}`,
+      features: bundle.items.map((it) => `${it.name} — ${it.size}`),
+      specs: { 'Pack Contents': `${bundle.items.length} items`, 'Ideal For': bundle.idealFor },
+    };
+    addItem(bundleProduct, 1);
+    setAddedBundleId(bundle.id);
     setTimeout(() => setAddedBundleId(null), 2000);
   };
 
@@ -106,7 +122,7 @@ export default function BundlesPage() {
 
                 <button
                   type="button"
-                  onClick={() => handleAddBundle(bundle.id)}
+                  onClick={() => handleAddBundle(bundle)}
                   className={`w-full py-3 px-4 rounded-full font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all ${
                     isAdded
                       ? 'bg-brand-amber text-brand-ink'

@@ -20,7 +20,7 @@ import {
   Phone
 } from 'lucide-react';
 import { useCartStore } from '@/lib/store/useCartStore';
-import { PRODUCTS } from '@/data/products';
+import { useStoreProducts } from '@/lib/useStoreProducts';
 import { formatNaira } from '@/lib/utils';
 import { supabase, isSupabaseConfigured, getUserProfile, UserProfile } from '@/lib/db/supabase';
 import { useSiteSettings } from '@/lib/useSiteSettings';
@@ -34,12 +34,13 @@ export default function Header() {
   const [wishlistDrawerOpen, setWishlistDrawerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  // Cart store
+  // Cart store & live catalog
+  const { products } = useStoreProducts();
   const { items, wishlist, removeItem, setQuantity, getTotal, getSubtotal } = useCartStore();
   const totalCount = useCartStore((s) => s.getTotalCount());
   const wishlistCount = wishlist.length;
 
-  const wishedProducts = PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const wishedProducts = products.filter((p) => wishlist.includes(p.id));
 
   // Dynamic Supabase Auth State
   const [sessionUser, setSessionUser] = useState<any>(null);

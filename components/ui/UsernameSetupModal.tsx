@@ -107,6 +107,24 @@ export default function UsernameSetupModal() {
         email: sessionUser.email || '',
       });
 
+      // Bind referral code if user arrived via a referral link (e.g. Google OAuth signup)
+      try {
+        const storedRef = localStorage.getItem('ladydee_referral_code');
+        if (storedRef) {
+          await fetch('/api/referrals', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              newUserId: sessionUser.id,
+              newUserEmail: sessionUser.email || '',
+              newUserName: profile?.full_name || sessionUser.user_metadata?.full_name || clean,
+              referralCode: storedRef,
+            }),
+          });
+          localStorage.removeItem('ladydee_referral_code');
+        }
+      } catch {}
+
       // Update Supabase auth metadata
       if (client) {
         await client.auth.updateUser({

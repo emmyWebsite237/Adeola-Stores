@@ -11,7 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import Link from 'next/link';
-import { PRODUCTS } from '@/data/products';
+import { useStoreProducts } from '@/lib/useStoreProducts';
 import { RECIPES } from '@/data/recipes';
 import { formatNaira } from '@/lib/utils';
 import { Product } from '@/types/product';
@@ -211,6 +211,7 @@ const CONVERSATIONAL_TRAINING: TrainingPattern[] = [
 ];
 
 export default function AIAssistantWidget() {
+  const { products } = useStoreProducts();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -361,8 +362,8 @@ export default function AIAssistantWidget() {
       }
     }
 
-    // 2. Product Search & Price Lookup across entire live PRODUCTS catalog
-    const foundProds = PRODUCTS.filter((p) => {
+    // 2. Product Search & Price Lookup across entire live catalog
+    const foundProds = products.filter((p) => {
       const name = p.name.toLowerCase();
       const cat = p.category.toLowerCase();
       const desc = (p.description || '').toLowerCase();

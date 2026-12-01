@@ -3,13 +3,15 @@
 import { useState, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SlidersHorizontal, ArrowUpDown, X, Loader2 } from 'lucide-react';
-import { PRODUCTS, CATEGORIES } from '@/data/products';
+import { CATEGORIES } from '@/data/products';
+import { useStoreProducts } from '@/lib/useStoreProducts';
 import ProductCard from '@/components/product/ProductCard';
 
 function ShopContent() {
   const searchParams = useSearchParams();
   const catParam = searchParams.get('cat');
   const queryParam = searchParams.get('q') || '';
+  const { products } = useStoreProducts();
 
   const [selectedCat, setSelectedCat] = useState<string>(catParam || 'all');
   const [sortBy, setSortBy] = useState<string>('featured');
@@ -22,7 +24,7 @@ function ShopContent() {
   }, [catParam]);
 
   const filteredProducts = useMemo(() => {
-    return PRODUCTS.filter((p) => {
+    return products.filter((p) => {
       // Category filter
       if (selectedCat !== 'all' && p.category !== selectedCat) return false;
       // Search query filter
@@ -48,7 +50,7 @@ function ShopContent() {
       }
       return 0; // featured default
     });
-  }, [selectedCat, queryParam, inStockOnly, sortBy]);
+  }, [products, selectedCat, queryParam, inStockOnly, sortBy]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -114,11 +116,11 @@ function ShopContent() {
                   }`}
                 >
                   <span>All Categories</span>
-                  <span className="text-[10px] text-gray-400">{PRODUCTS.length}</span>
+                  <span className="text-[10px] text-gray-400">{products.length}</span>
                 </button>
 
                 {CATEGORIES.map((cat) => {
-                  const count = PRODUCTS.filter((p) => p.category === cat.id).length;
+                  const count = products.filter((p) => p.category === cat.id).length;
                   return (
                     <button
                       key={cat.id}

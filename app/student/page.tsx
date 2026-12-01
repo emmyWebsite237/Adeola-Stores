@@ -15,9 +15,9 @@ import {
   Flame,
   HeartHandshake
 } from 'lucide-react';
-import { PRODUCTS } from '@/data/products';
 import { formatNaira } from '@/lib/utils';
 import { useCartStore } from '@/lib/store/useCartStore';
+import { Product } from '@/types/product';
 
 interface StudentPack {
   id: string;
@@ -102,10 +102,26 @@ export default function StudentPage() {
   const [addedPackId, setAddedPackId] = useState<string | null>(null);
   const addItem = useCartStore((s) => s.addItem);
 
-  const handleAddPack = (packId: string) => {
-    // Add sample products matching pack
-    PRODUCTS.slice(0, 4).forEach((p) => addItem(p, 1));
-    setAddedPackId(packId);
+  const handleAddPack = (pack: StudentPack) => {
+    const packProduct: Product = {
+      id: `bundle-${pack.id}`,
+      name: pack.name,
+      category: 'student-campus-deals',
+      price: pack.price,
+      oldPrice: pack.oldPrice,
+      size: `${pack.items.length}-Item Campus Pack`,
+      image: '/images/scene-payment.png',
+      rating: 4.9,
+      reviewCount: 31,
+      stock: 50,
+      badge: 'deal',
+      short: pack.tagline,
+      description: `Includes: ${pack.items.map((it) => `${it.name} (${it.size})`).join(', ')}`,
+      features: pack.items.map((it) => `${it.name} — ${it.size}`),
+      specs: { 'Pack Contents': `${pack.items.length} items` },
+    };
+    addItem(packProduct, 1);
+    setAddedPackId(pack.id);
     setTimeout(() => setAddedPackId(null), 2500);
   };
 
@@ -224,7 +240,7 @@ export default function StudentPage() {
 
                   <button
                     type="button"
-                    onClick={() => handleAddPack(pack.id)}
+                    onClick={() => handleAddPack(pack)}
                     className={`w-full sm:w-auto px-6 py-3.5 rounded-full font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer ${
                       isAdded
                         ? 'bg-amber-400 text-amber-950'

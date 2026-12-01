@@ -33,7 +33,12 @@ export async function GET() {
     const settingsMap: Record<string, string> = { ...DEFAULT_SETTINGS };
     if (data && Array.isArray(data)) {
       data.forEach((row) => {
-        if (row.key) {
+        if (
+          row.key &&
+          !row.key.startsWith('product_feedback_') &&
+          !row.key.startsWith('referral_link_') &&
+          !row.key.startsWith('referral_roster_')
+        ) {
           settingsMap[row.key] = row.value || '';
         }
       });

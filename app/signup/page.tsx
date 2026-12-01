@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -49,6 +49,35 @@ function SignUpForm() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [referralCode, setReferralCode] = useState<string>('');
+  const [referrerDisplay, setReferrerDisplay] = useState<string | null>(null);
+
+  useEffect(() => {
+    const paramRef = searchParams.get('ref');
+    let activeCode = '';
+    if (paramRef && paramRef.trim()) {
+      activeCode = paramRef.trim().replace(/^@/, '');
+      try {
+        localStorage.setItem('ladydee_referral_code', activeCode);
+      } catch {}
+    } else {
+      try {
+        activeCode = localStorage.getItem('ladydee_referral_code') || '';
+      } catch {}
+    }
+
+    if (activeCode) {
+      setReferralCode(activeCode);
+      fetch(`/api/referrals?code=${encodeURIComponent(activeCode)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.valid && data?.referrerName) {
+            setReferrerDisplay(data.referrerName);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [searchParams]);
 
   const calculateAge = (dobString: string): number => {
     if (!dobString) return 0;
@@ -164,12 +193,30 @@ function SignUpForm() {
           await upsertUserProfile({
             id: data.user.id,
             full_name: fullName.trim(),
+            username: cleanUsername,
             email: email.trim(),
             phone: phone.trim(),
             date_of_birth: dob,
           } as any);
         } catch (profileErr) {
           console.warn('[Signup] Profile initial notice:', profileErr);
+        }
+
+        // Bind referral if user signed up via a referral link
+        if (referralCode) {
+          try {
+            await fetch('/api/referrals', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                newUserId: data.user.id,
+                newUserEmail: email.trim(),
+                newUserName: fullName.trim() || cleanUsername,
+                referralCode,
+              }),
+            });
+            localStorage.removeItem('ladydee_referral_code');
+          } catch {}
         }
 
         // Send Brevo welcome email (falls back gracefully if daily 300 limit reached)
@@ -222,6 +269,15 @@ function SignUpForm() {
               : 'Join Ladydee Minimart for wholesale price drops, lightning dispatch, and easy grocery reorders.'}
           </p>
         </div>
+
+        {referralCode && (
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center gap-2.5 text-xs text-emerald-900 font-bold">
+            <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>
+              Invited by <strong>{referrerDisplay || `@${referralCode}`}</strong> — Sign up &amp; place your first Paystack order!
+            </span>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-2.5 text-xs text-red-700 animate-fadeIn font-medium">

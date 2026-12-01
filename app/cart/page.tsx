@@ -193,7 +193,7 @@ export default function CartPage() {
                     type="text"
                     value={promoCode}
                     onChange={(e) => setPromoCode(e.target.value)}
-                    placeholder="Try WELCOME10 or ADEOLA5"
+                    placeholder="Try WELCOME10 or LADYDEE5"
                     className="flex-1 px-3 py-2 bg-[#f4f6f4] rounded-xl text-xs uppercase font-bold text-brand-ink outline-none focus:bg-white border border-brand-line"
                   />
                   <button

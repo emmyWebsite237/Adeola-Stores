@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { Heart, Plus, Minus } from 'lucide-react';
+import { Heart, Plus, Minus, ThumbsUp, MessageSquare } from 'lucide-react';
 import { Product } from '@/types/product';
 import { formatNaira, calculateDiscount } from '@/lib/utils';
 import { useCartStore } from '@/lib/store/useCartStore';
+import { useProductFeedbackSummary } from '@/lib/useProductFeedback';
 
 interface ProductCardProps {
   product: Product;
@@ -13,6 +14,7 @@ interface ProductCardProps {
 
 export default function ProductCard({ product, compact }: ProductCardProps) {
   const { addItem, setQuantity, getItemQuantity, toggleWishlist, isInWishlist } = useCartStore();
+  const { likeCount, commentCount, likedByMe, toggleLike } = useProductFeedbackSummary(product.id);
   const quantity = getItemQuantity(product.id);
   const isWished = isInWishlist(product.id);
   const discount = calculateDiscount(product.price, product.oldPrice);
@@ -50,11 +52,12 @@ export default function ProductCard({ product, compact }: ProductCardProps) {
           )}
         </div>
 
-        {/* Wishlist Button */}
+        {/* Wishlist Button (Heart) - distinct from Like */}
         <button
           type="button"
           onClick={() => toggleWishlist(product.id)}
           aria-label={isWished ? 'Remove from wishlist' : 'Add to wishlist'}
+          title={isWished ? 'Saved in Wishlist' : 'Save to Wishlist'}
           className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center transition-all ${
             isWished
               ? 'bg-brand-coral text-white shadow-sm'
@@ -74,9 +77,38 @@ export default function ProductCard({ product, compact }: ProductCardProps) {
           <h3 className="font-bold text-xs sm:text-sm text-brand-ink line-clamp-2 group-hover:text-brand-green transition-colors leading-snug">
             <Link href={`/product/${product.id}`}>{product.name}</Link>
           </h3>
-          <span className="text-[11px] font-medium text-brand-muted mt-1 block">
-            {product.size}
-          </span>
+
+          {/* Compact Size + Like (ThumbsUp) + Comment Bar (saves card space) */}
+          <div className="flex items-center justify-between gap-1.5 mt-1.5">
+            <span className="text-[11px] font-medium text-brand-muted truncate">
+              {product.size}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleLike}
+                aria-label="Like product"
+                title="Like this product"
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                  likedByMe
+                    ? 'bg-emerald-100 text-brand-green'
+                    : 'bg-slate-100/80 text-slate-500 hover:bg-emerald-50 hover:text-brand-green'
+                }`}
+              >
+                <ThumbsUp className={`w-3 h-3 ${likedByMe ? 'fill-current' : ''}`} />
+                <span>{likeCount}</span>
+              </button>
+              <Link
+                href={`/product/${product.id}#comments`}
+                aria-label="View or add comments"
+                title="Comments"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100/80 text-slate-500 hover:bg-slate-200/70 hover:text-brand-ink text-[10px] font-bold transition-colors"
+              >
+                <MessageSquare className="w-3 h-3" />
+                <span>{commentCount}</span>
+              </Link>
+            </div>
+          </div>
         </div>
 
         {/* Foot / Pricing & Add Button */}

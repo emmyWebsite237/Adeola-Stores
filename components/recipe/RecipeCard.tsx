@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ChefHat, Clock, Users, Check, ShoppingBag, Eye, Sparkles } from 'lucide-react';
 import { Recipe } from '@/types/recipe';
-import { PRODUCTS } from '@/data/products';
+import { useStoreProducts } from '@/lib/useStoreProducts';
 import { formatNaira } from '@/lib/utils';
 import { useCartStore } from '@/lib/store/useCartStore';
 
@@ -12,6 +12,7 @@ interface RecipeCardProps {
 }
 
 export default function RecipeCard({ recipe }: RecipeCardProps) {
+  const { products } = useStoreProducts();
   // Initialize with all ingredient product IDs
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>(
     recipe.ingredients.map((ing) => ing.productId)
@@ -22,7 +23,7 @@ export default function RecipeCard({ recipe }: RecipeCardProps) {
 
   // Map each recipe ingredient to its actual catalog product
   const resolvedItems = recipe.ingredients.map((ing) => {
-    const matchedProduct = PRODUCTS.find((p) => p.id === ing.productId);
+    const matchedProduct = products.find((p) => p.id === ing.productId);
     return {
       ingredient: ing,
       product: matchedProduct || {
