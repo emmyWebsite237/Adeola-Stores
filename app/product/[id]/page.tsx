@@ -57,8 +57,9 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     // Autofill signed-in user name/username if available
-    if (supabase && isSupabaseConfigured) {
-      supabase.auth.getSession().then(({ data }) => {
+    const client = supabase;
+    if (client && isSupabaseConfigured) {
+      client.auth.getSession().then(({ data }) => {
         const u = data?.session?.user;
         if (u) {
           setUserId(u.id);
