@@ -65,31 +65,43 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Hero Artwork */}
+            {/* Hero Artwork: Real Storefront & Stocked Interior */}
             <div className="lg:col-span-5 relative flex justify-center">
               <div className="relative w-full max-w-md aspect-square rounded-3xl overflow-hidden shadow-2xl border-4 border-white">
                 <img
-                  src="/images/scene-hero.png"
-                  alt="Stocked Nigerian groceries"
+                  src="/images/shop-exterior.jpg"
+                  alt="Ladydee Minimart Storefront in Lagos"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute top-4 left-4 p-3 rounded-2xl bg-white/90 backdrop-blur-md border border-white/40 shadow-lg flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-brand-green-soft text-brand-green flex items-center justify-center font-bold">
-                    <Truck className="w-4 h-4" />
+                <div className="absolute top-3 left-3 p-2.5 rounded-2xl bg-white/92 backdrop-blur-md border border-white/40 shadow-lg flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-xl bg-brand-green-soft text-brand-green flex items-center justify-center font-bold">
+                    <Truck className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-brand-ink block">Free Lagos Delivery</span>
-                    <span className="text-[10px] text-brand-muted">Orders over ₦50,000</span>
+                    <span className="text-[11px] font-bold text-brand-ink block leading-tight">Free Lagos Delivery</span>
+                    <span className="text-[9px] text-brand-muted">Orders over ₦50,000</span>
                   </div>
                 </div>
 
-                <div className="absolute bottom-4 right-4 p-3 rounded-2xl bg-white/90 backdrop-blur-md border border-white/40 shadow-lg flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-brand-amber-soft text-brand-amber-dark flex items-center justify-center font-bold">
-                    <ShieldCheck className="w-4 h-4" />
+                {/* Inset card showing inside shelves */}
+                <div className="absolute bottom-3 left-3 w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-white shadow-xl">
+                  <img
+                    src="/images/shop-interior.jpg"
+                    alt="Stocked inside shelves at Ladydee Minimart"
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute bottom-1 inset-x-1 text-center bg-black/65 text-white text-[8px] font-bold py-0.5 rounded-md">
+                    Inside Store
+                  </span>
+                </div>
+
+                <div className="absolute bottom-3 right-3 p-2.5 rounded-2xl bg-white/92 backdrop-blur-md border border-white/40 shadow-lg flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-xl bg-brand-amber-soft text-brand-amber-dark flex items-center justify-center font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-brand-ink block">Sealed &amp; Fresh</span>
-                    <span className="text-[10px] text-brand-muted">Checked before dispatch</span>
+                    <span className="text-[11px] font-bold text-brand-ink block leading-tight">Sealed &amp; Fresh</span>
+                    <span className="text-[9px] text-brand-muted">Checked before dispatch</span>
                   </div>
                 </div>
               </div>
