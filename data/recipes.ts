@@ -6,7 +6,7 @@ export const RECIPES: Recipe[] = [
     slug: 'party-jollof-rice',
     name: 'Smoky Lagos Party Jollof Rice',
     headline: 'The undisputed king of Nigerian parties — rich, firewood-smoky, and cooked with authentic ingredients.',
-    image: '/images/scene-hero.png',
+    image: '/images/scene-warehouse.png',
     prepTime: '20 mins',
     cookTime: '45 mins',
     servings: 8,
