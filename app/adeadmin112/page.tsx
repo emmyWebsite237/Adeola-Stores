@@ -513,9 +513,11 @@ export default function AdminDashboardPage() {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
-                <ShoppingBasket className="w-4 h-4 text-white" />
-              </div>
+              <img
+                src="/images/logo.png"
+                alt="Ladydee Minimart Store"
+                className="w-9 h-9 rounded-full object-contain shrink-0 aspect-square bg-white shadow-sm"
+              />
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-700/80 text-[11px] font-bold uppercase tracking-wider text-emerald-100">
                 Merchant Operations Hub
               </span>

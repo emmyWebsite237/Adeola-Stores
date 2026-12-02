@@ -77,9 +77,11 @@ export default function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 py-12">
           <div>
             <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-brand-green text-white flex items-center justify-center">
-                <ShoppingBasket className="w-4 h-4" />
-              </div>
+              <img
+                src="/images/logo.png"
+                alt="Ladydee Minimart Store"
+                className="w-10 h-10 rounded-full object-contain shrink-0 aspect-square bg-white shadow-sm"
+              />
               <span className="font-extrabold text-white text-base">Ladydee Minimart</span>
             </div>
             <p className="text-xs text-gray-400 leading-relaxed mb-4">

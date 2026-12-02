@@ -89,9 +89,11 @@ function LoginForm() {
         {/* Brand Icon & Heading */}
         <div className="text-center space-y-2">
           <Link href="/" className="inline-flex flex-col items-center group">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-800 via-brand-green to-teal-800 text-white flex items-center justify-center shadow-lg shadow-emerald-900/25 mb-3 border border-emerald-400/40 group-hover:scale-105 transition-transform">
-              <ShoppingBasket className="w-7 h-7 text-white" />
-            </div>
+            <img
+              src="/images/logo.png"
+              alt="Ladydee Minimart Store"
+              className="w-16 h-16 rounded-full object-contain shrink-0 aspect-square shadow-lg mb-3 bg-white group-hover:scale-105 transition-transform"
+            />
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-900 text-[11px] font-black uppercase tracking-wider border border-emerald-200 shadow-2xs mb-1">
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
               Ladydee Minimart Lagos

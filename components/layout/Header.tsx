@@ -108,9 +108,11 @@ export default function Header() {
               </button>
 
               <Link href="/" className="flex items-center gap-2.5 group">
-                <div className="w-10 h-10 rounded-2xl bg-brand-green flex items-center justify-center text-white shadow-md shadow-brand-green/20 group-hover:scale-105 transition-transform">
-                  <ShoppingBasket className="w-5 h-5" />
-                </div>
+                <img
+                  src="/images/logo.png"
+                  alt="Ladydee Minimart Store"
+                  className="w-11 h-11 rounded-full object-contain shrink-0 aspect-square shadow-md group-hover:scale-105 transition-transform bg-white"
+                />
                 <div>
                   <span className="font-extrabold text-base sm:text-lg tracking-tight text-brand-ink block leading-none">
                     Ladydee Minimart
@@ -382,9 +384,11 @@ export default function Header() {
             <div>
               <div className="flex items-center justify-between pb-6 border-b border-brand-line">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-brand-green text-white flex items-center justify-center font-bold">
-                    <ShoppingBasket className="w-4 h-4" />
-                  </div>
+                  <img
+                    src="/images/logo.png"
+                    alt="Ladydee Minimart Store"
+                    className="w-9 h-9 rounded-full object-contain shrink-0 aspect-square bg-white shadow-sm"
+                  />
                   <span className="font-extrabold text-base text-brand-ink">Ladydee Minimart</span>
                 </div>
                 <button

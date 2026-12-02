@@ -265,9 +265,11 @@ export default function AuthModal({
 
           {/* Header Section */}
           <div className="text-center space-y-1.5 mb-5">
-            <div className="w-12 h-12 rounded-2xl bg-brand-green text-white mx-auto flex items-center justify-center shadow-md shadow-brand-green/20">
-              <ShoppingBasket className="w-6 h-6" />
-            </div>
+            <img
+              src="/images/logo.png"
+              alt="Ladydee Minimart Store"
+              className="w-14 h-14 rounded-full object-contain shrink-0 aspect-square mx-auto shadow-md bg-white"
+            />
 
             <h2 className="text-xl sm:text-2xl font-extrabold text-brand-ink">
               {title || (mode === 'signin' ? 'Sign In to Continue' : 'Create Free Account')}

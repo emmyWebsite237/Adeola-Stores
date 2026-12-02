@@ -47,8 +47,12 @@ export default function ForgotPasswordPage() {
     <div className="min-h-[75vh] flex items-center justify-center py-12 px-4 sm:px-6">
       <div className="w-full max-w-md bg-white rounded-3xl border border-brand-line p-8 shadow-card space-y-6">
         <div className="text-center space-y-2">
-          <Link href="/" className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-brand-green text-white shadow-md shadow-brand-green/20 mb-2">
-            <ShoppingBasket className="w-6 h-6" />
+          <Link href="/" className="inline-flex items-center justify-center mb-2">
+            <img
+              src="/images/logo.png"
+              alt="Ladydee Minimart Store"
+              className="w-14 h-14 rounded-full object-contain shrink-0 aspect-square shadow-md bg-white"
+            />
           </Link>
           <h1 className="text-2xl font-extrabold text-brand-ink">Reset Your Password</h1>
           <p className="text-xs text-brand-muted">

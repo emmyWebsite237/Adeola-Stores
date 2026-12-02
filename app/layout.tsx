@@ -17,6 +17,14 @@ export const metadata: Metadata = {
     'Lekki grocery delivery',
     'Ikeja food market'
   ],
+  icons: {
+    icon: [
+      { url: '/favicon.ico' },
+      { url: '/icon.png', type: 'image/png', sizes: '512x512' },
+    ],
+    apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
+    shortcut: ['/favicon.ico'],
+  },
   openGraph: {
     title: 'Ladydee Minimart Stores — Fresh Nigerian Groceries Delivered Across Lagos 🛒🍅',
     description:
