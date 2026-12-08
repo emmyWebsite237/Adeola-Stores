@@ -1,35 +1,91 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
+import { useState, useEffect, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   MessageSquare,
   Send,
   CheckCircle2,
   AlertCircle,
   HelpCircle,
-  Package,
   Truck,
   Lightbulb,
   Phone,
   Mail,
   MapPin,
   Clock,
-  MessageCircle
+  MessageCircle,
+  Loader2,
 } from 'lucide-react';
 import { useSiteSettings } from '@/lib/useSiteSettings';
 
-export default function ContactPage() {
+function ContactContent() {
+  const searchParams = useSearchParams();
+  const topicParam = searchParams.get('topic');
+
   const [submitted, setSubmitted] = useState(false);
-  const [topic, setTopic] = useState('product-suggestion');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [topic, setTopic] = useState(topicParam || 'product-suggestion');
+
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [orderRef, setOrderRef] = useState('');
+  const [message, setMessage] = useState('');
+
   const { settings } = useSiteSettings();
+
+  useEffect(() => {
+    if (topicParam) setTopic(topicParam);
+  }, [topicParam]);
 
   const cleanPhone = (settings.phone || '').replace(/[^0-9+]/g, '');
   const cleanWhatsApp = (settings.whatsapp || '').replace(/[^0-9]/g, '');
+  const recipientEmail = settings.email || 'support@ladydeestores.com';
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const res = await fetch(
+        `https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            _subject: `New Ladydee Store Contact: ${topic}`,
+            Inquiry_Category: topic,
+            Full_Name: fullName.trim(),
+            Email: email.trim(),
+            Phone: phone.trim(),
+            Order_Reference: orderRef.trim(),
+            Message: message.trim(),
+          }),
+        }
+      );
+
+      if (!res.ok) {
+        throw new Error('Could not deliver your message right now. Please try WhatsApp or email directly.');
+      }
+
+      setSubmitted(true);
+      setMessage('');
+      setOrderRef('');
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Submission failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-14 space-y-10">
-      {/* Hero Banner */}
       <div className="bg-gradient-to-r from-brand-ink via-[#172c21] to-brand-ink rounded-3xl p-6 sm:p-10 text-white shadow-card relative overflow-hidden">
         <div className="relative z-10 max-w-2xl space-y-3">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-green/20 text-brand-green text-xs font-bold border border-brand-green/30">
@@ -48,7 +104,6 @@ export default function ContactPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Quick Contact Info */}
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-white rounded-3xl border border-brand-line p-6 shadow-soft space-y-5">
             <h3 className="font-extrabold text-base text-brand-ink">Direct Store Contact</h3>
@@ -64,7 +119,7 @@ export default function ContactPage() {
                 <div>
                   <span className="block font-bold text-brand-ink">Customer Support Line</span>
                   <a href={`tel:${cleanPhone || '+2348000000000'}`} className="text-brand-muted hover:text-brand-green transition-colors font-medium">
-                    {settings.phone || '080 000 0000'}
+                    {settings.phone || '+234 800 000 0000'}
                   </a>
                 </div>
               </div>
@@ -94,8 +149,8 @@ export default function ContactPage() {
                 </div>
                 <div>
                   <span className="block font-bold text-brand-ink">Official Email Address</span>
-                  <a href={`mailto:${settings.email || 'support@ladydeestores.com'}`} className="text-brand-muted hover:text-brand-green transition-colors font-medium">
-                    {settings.email || 'support@ladydeestores.com'}
+                  <a href={`mailto:${recipientEmail}`} className="text-brand-muted hover:text-brand-green transition-colors font-medium">
+                    {recipientEmail}
                   </a>
                 </div>
               </div>
@@ -116,7 +171,7 @@ export default function ContactPage() {
                 </div>
                 <div>
                   <span className="block font-bold text-brand-ink">Operating Hours</span>
-                  <span className="text-brand-muted">Monday – Saturday: 7:30 AM – 8:00 PM</span>
+                  <span className="text-brand-muted">Monday – Saturday: 7:30 AM – 7:00 PM (Closed Sundays)</span>
                 </div>
               </div>
             </div>
@@ -131,12 +186,11 @@ export default function ContactPage() {
               <li>Specific brands of grains, oils, or spices not currently listed.</li>
               <li>Special bulk quantities or wholesale carton requests.</li>
               <li>Delivery feedback or rider dispatch follow-ups.</li>
-              <li>New recipe dish combinations for our <strong>Cook Tonight</strong> section!</li>
+              <li>New recipe dish combinations for our <strong>Cook Tonight</strong> section.</li>
             </ul>
           </div>
         </div>
 
-        {/* Right Column: Free FormSubmit Form */}
         <div className="lg:col-span-7">
           <div className="bg-white rounded-3xl border border-brand-line p-6 sm:p-8 shadow-card">
             {submitted ? (
@@ -146,7 +200,7 @@ export default function ContactPage() {
                 </div>
                 <h3 className="text-xl font-extrabold text-brand-ink">Thank You for Your Message!</h3>
                 <p className="text-xs sm:text-sm text-brand-muted max-w-md mx-auto">
-                  Your submission was delivered directly to our customer team via FormSubmit. We will review your suggestions or follow up on your delivery request shortly.
+                  Your message has been delivered to our customer team ({recipientEmail}). We will follow up shortly.
                 </p>
                 <button
                   type="button"
@@ -157,28 +211,21 @@ export default function ContactPage() {
                 </button>
               </div>
             ) : (
-              <form
-                action="https://formsubmit.co/support@ladydeestores.com"
-                method="POST"
-                onSubmit={() => {
-                  // Allow native submission while showing confirmation feedback
-                  setTimeout(() => setSubmitted(true), 600);
-                }}
-                className="space-y-4"
-              >
-                {/* FormSubmit Configuration Fields */}
-                <input type="hidden" name="_subject" value={`New Ladydee Store Contact: ${topic}`} />
-                <input type="hidden" name="_template" value="table" />
-                <input type="hidden" name="_captcha" value="false" />
-
+              <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <h3 className="text-lg font-extrabold text-brand-ink">Send Us a Message</h3>
                   <p className="text-xs text-brand-muted mt-0.5">
-                    Powered securely and free of charge via FormSubmit.
+                    Delivered directly to {recipientEmail}.
                   </p>
                 </div>
 
-                {/* Topic Selector */}
+                {submitError && (
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700 font-medium">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-bold text-brand-ink uppercase tracking-wider mb-2">
                     Inquiry Category
@@ -208,7 +255,6 @@ export default function ContactPage() {
                       );
                     })}
                   </div>
-                  <input type="hidden" name="Inquiry_Category" value={topic} />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -218,8 +264,9 @@ export default function ContactPage() {
                     </label>
                     <input
                       type="text"
-                      name="Full_Name"
                       required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g. Chioma Adebayo"
                       className="w-full px-4 py-2.5 bg-[#fbfcfb] text-xs text-brand-ink rounded-xl border border-brand-line focus:border-brand-green focus:bg-white outline-none"
                     />
@@ -231,8 +278,9 @@ export default function ContactPage() {
                     </label>
                     <input
                       type="email"
-                      name="Email"
                       required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
                       placeholder="e.g. chioma@gmail.com"
                       className="w-full px-4 py-2.5 bg-[#fbfcfb] text-xs text-brand-ink rounded-xl border border-brand-line focus:border-brand-green focus:bg-white outline-none"
                     />
@@ -246,8 +294,9 @@ export default function ContactPage() {
                     </label>
                     <input
                       type="tel"
-                      name="Phone"
-                      placeholder="0802 345 6789"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="080 1234 5678"
                       className="w-full px-4 py-2.5 bg-[#fbfcfb] text-xs text-brand-ink rounded-xl border border-brand-line focus:border-brand-green focus:bg-white outline-none"
                     />
                   </div>
@@ -258,8 +307,9 @@ export default function ContactPage() {
                     </label>
                     <input
                       type="text"
-                      name="Order_Reference"
-                      placeholder="e.g. LADYDEE-123456"
+                      value={orderRef}
+                      onChange={(e) => setOrderRef(e.target.value)}
+                      placeholder="e.g. LDM-123456"
                       className="w-full px-4 py-2.5 bg-[#fbfcfb] text-xs text-brand-ink rounded-xl border border-brand-line focus:border-brand-green focus:bg-white outline-none"
                     />
                   </div>
@@ -270,9 +320,10 @@ export default function ContactPage() {
                     Your Message / Product Suggestion
                   </label>
                   <textarea
-                    name="Message"
                     required
                     rows={4}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
                     placeholder="Describe the product you'd love us to stock, or tell us how we can assist you..."
                     className="w-full px-4 py-2.5 bg-[#fbfcfb] text-xs text-brand-ink rounded-xl border border-brand-line focus:border-brand-green focus:bg-white outline-none resize-y"
                   />
@@ -280,10 +331,20 @@ export default function ContactPage() {
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-full bg-brand-green hover:bg-brand-green-dark text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-green/20 transition-all cursor-pointer"
+                  disabled={submitting}
+                  className="w-full py-3 rounded-full bg-brand-green hover:bg-brand-green-dark text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-green/20 transition-all cursor-pointer disabled:opacity-50"
                 >
-                  <Send className="w-4 h-4" />
-                  <span>Send via FormSubmit</span>
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Sending Message...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Send Message</span>
+                    </>
+                  )}
                 </button>
               </form>
             )}
@@ -291,5 +352,19 @@ export default function ContactPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ContactPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-7xl mx-auto px-4 py-20 text-center text-xs font-bold text-brand-muted">
+          Loading support desk...
+        </div>
+      }
+    >
+      <ContactContent />
+    </Suspense>
   );
 }

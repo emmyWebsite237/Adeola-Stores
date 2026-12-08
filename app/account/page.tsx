@@ -40,12 +40,12 @@ import ProductCard from '@/components/product/ProductCard';
 import { useCartStore } from '@/lib/store/useCartStore';
 import { openPaystackModal } from '@/lib/paystack';
 import { PRESET_AVATARS, PresetAvatar } from '@/data/avatars';
+import { DELIVERY_ZONES } from '@/data/products';
 import {
   supabase,
   isSupabaseConfigured,
   getUserProfile,
   upsertUserProfile,
-  fetchLiveOrders,
   UserProfile,
   StoreOrderRecord
 } from '@/lib/db/supabase';
@@ -85,6 +85,7 @@ export default function AccountPage() {
   const [customAmount, setCustomAmount] = useState<string>('');
   const [topUpBusy, setTopUpBusy] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinBusy, setPinBusy] = useState(false);
@@ -98,9 +99,16 @@ export default function AccountPage() {
   const wishlist = useCartStore((s) => s.wishlist);
   const wishedProducts = products.filter((p) => wishlist.includes(p.id));
 
-  const loadAccountData = async (currentUser: any) => {
+  const getAccessToken = async (): Promise<string | null> => {
+    if (!supabase) return null;
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token || null;
+  };
+
+  const loadAccountData = async (currentUser: any, providedToken?: string | null) => {
     try {
       if (!supabase) return;
+      const token = providedToken || (await getAccessToken());
 
       // Fetch user profile from Supabase
       const userProf = await getUserProfile(currentUser.id);
@@ -113,9 +121,40 @@ export default function AccountPage() {
         setPhone(currentUser.user_metadata?.phone || '');
       }
 
-      // Fetch user's orders from Supabase
-      const liveOrders = await fetchLiveOrders(currentUser.email);
-      setOrders(liveOrders);
+      // Bind any pending referral code captured before email verification/sign-in
+      if (token && typeof window !== 'undefined') {
+        try {
+          const pendingRef = localStorage.getItem('ladydee_referral_code');
+          if (pendingRef) {
+            await fetch('/api/referrals', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                newUserName: userProf?.full_name || currentUser.user_metadata?.full_name || currentUser.user_metadata?.username || '',
+                referralCode: pendingRef,
+              }),
+            });
+            localStorage.removeItem('ladydee_referral_code');
+          }
+        } catch {}
+      }
+
+      // Fetch user's orders via authenticated API route
+      if (token) {
+        try {
+          const ordRes = await fetch('/api/orders', {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+          });
+          if (ordRes.ok) {
+            const ordData = await ordRes.json();
+            setOrders(Array.isArray(ordData.orders) ? ordData.orders : []);
+          }
+        } catch {}
+      }
 
       // Fetch wallet transactions
       const { data: txs } = await supabase
@@ -128,17 +167,20 @@ export default function AccountPage() {
         setWalletTransactions(txs);
       }
 
-      // Fetch referral roster & stats
-      try {
-        const refRes = await fetch(`/api/referrals?userId=${encodeURIComponent(currentUser.id)}`, {
-          cache: 'no-store',
-        });
-        if (refRes.ok) {
-          const refData = await refRes.json();
-          if (Array.isArray(refData.roster)) setReferralRoster(refData.roster);
-          if (refData.stats) setReferralStats(refData.stats);
-        }
-      } catch {}
+      // Fetch referral roster & stats with Bearer token
+      if (token) {
+        try {
+          const refRes = await fetch('/api/referrals', {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+          });
+          if (refRes.ok) {
+            const refData = await refRes.json();
+            if (Array.isArray(refData.roster)) setReferralRoster(refData.roster);
+            if (refData.stats) setReferralStats(refData.stats);
+          }
+        } catch {}
+      }
     } catch (err) {
       console.error('[Account Init Error]:', err);
     }
@@ -155,10 +197,11 @@ export default function AccountPage() {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const currentUser = sessionData.session?.user || null;
+        const accessToken = sessionData.session?.access_token || null;
         setUser(currentUser);
 
         if (currentUser) {
-          await loadAccountData(currentUser);
+          await loadAccountData(currentUser, accessToken);
         }
       } catch (err) {
         console.error('[Supabase Error]: Account init failed', err);
@@ -293,10 +336,16 @@ export default function AccountPage() {
   };
 
   // Wallet: Trigger Paystack Deposit
-  const handleInitiateTopUp = () => {
+  const handleInitiateTopUp = async () => {
     const finalAmount = customAmount ? Number(customAmount) : topUpAmount;
-    if (!finalAmount || finalAmount < 500) {
+    if (!Number.isFinite(finalAmount) || finalAmount < 500) {
       alert('Minimum wallet top-up is ₦500.');
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      alert('Your session expired. Please sign in again to fund your wallet.');
       return;
     }
 
@@ -314,11 +363,14 @@ export default function AccountPage() {
       },
       onSuccess: async (resp) => {
         try {
+          const freshToken = (await getAccessToken()) || token;
           const res = await fetch('/api/wallet/deposit', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${freshToken}`,
+            },
             body: JSON.stringify({
-              userId: user.id,
               amount: finalAmount,
               reference: resp.reference || ref,
             }),
@@ -333,7 +385,7 @@ export default function AccountPage() {
               type: 'success',
               message: `₦${finalAmount.toLocaleString()} successfully deposited to your Ladydee Wallet!`,
             });
-            await loadAccountData(user);
+            await loadAccountData(user, freshToken);
           } else {
             alert(data.error || 'Deposit failed');
           }
@@ -352,12 +404,23 @@ export default function AccountPage() {
   // Wallet: Save 4-Digit PIN
   const handleSavePin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const hasExistingPin = Boolean(profile?.wallet_pin);
+    if (hasExistingPin && !/^\d{4}$/.test(currentPin)) {
+      setPinFeedback('Please enter your current 4-digit PIN.');
+      return;
+    }
     if (!/^\d{4}$/.test(newPin)) {
-      setPinFeedback('PIN must be exactly 4 numeric digits (e.g. 1234).');
+      setPinFeedback('New PIN must be exactly 4 numeric digits (e.g. 1234).');
       return;
     }
     if (newPin !== confirmPin) {
-      setPinFeedback('PINs do not match. Please verify.');
+      setPinFeedback('New PINs do not match. Please verify.');
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      setPinFeedback('Your session expired. Please sign in again.');
       return;
     }
 
@@ -366,17 +429,21 @@ export default function AccountPage() {
     try {
       const res = await fetch('/api/wallet/set-pin', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
-          userId: user.id,
           pin: newPin,
+          ...(hasExistingPin ? { currentPin } : {}),
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        setProfile((prev: any) => ({ ...prev, wallet_pin: newPin }));
+        setProfile((prev: any) => ({ ...prev, wallet_pin: 'configured' }));
         setPinModalOpen(false);
+        setCurrentPin('');
         setNewPin('');
         setConfirmPin('');
         setProfileFeedback({
@@ -712,8 +779,10 @@ export default function AccountPage() {
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : ord.fulfillment_status === 'out_for_delivery'
                                 ? 'bg-blue-100 text-blue-800'
-                                : ord.fulfillment_status === 'processing'
+                                : ord.fulfillment_status === 'processing' || ord.fulfillment_status === 'packing'
                                 ? 'bg-purple-100 text-purple-800'
+                                : ord.fulfillment_status === 'cancelled'
+                                ? 'bg-red-100 text-red-700'
                                 : 'bg-amber-100 text-amber-800'
                             }`}
                           >
@@ -822,6 +891,9 @@ export default function AccountPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    setCurrentPin('');
+                    setNewPin('');
+                    setConfirmPin('');
                     setPinFeedback(null);
                     setPinModalOpen(true);
                   }}
@@ -1133,12 +1205,11 @@ export default function AccountPage() {
                 onChange={(e) => setDefaultZone(e.target.value)}
                 className="w-full px-4 py-2.5 text-xs text-brand-ink bg-[#fbfcfb] rounded-xl border border-brand-line focus:border-brand-green focus:bg-white outline-none disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <option value="Lagos Mainland">Lagos Mainland</option>
-                <option value="Lagos Island & Victoria Island">Lagos Island &amp; Victoria Island</option>
-                <option value="Lekki Phase 1 & Ikoyi">Lekki Phase 1 &amp; Ikoyi</option>
-                <option value="Ikeja, Maryland, Opebi">Ikeja, Maryland, Opebi</option>
-                <option value="Surulere, Yaba">Surulere, Yaba</option>
-                <option value="Lagos Outskirts (Ajah, Ikorodu, Alimosho)">Lagos Outskirts</option>
+                {DELIVERY_ZONES.map((z) => (
+                  <option key={z.id} value={z.name}>
+                    {z.name} ({z.coverage})
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -1303,14 +1374,33 @@ export default function AccountPage() {
             </p>
 
             <form onSubmit={handleSavePin} className="space-y-3">
+              {Boolean(profile?.wallet_pin) && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                    Current 4-Digit PIN
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={4}
+                    autoFocus
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="• • • •"
+                    value={currentPin}
+                    onChange={(e) => setCurrentPin(e.target.value.replace(/[^0-9]/g, ''))}
+                    className="w-full text-center tracking-[0.8em] text-xl font-black py-2.5 px-4 rounded-xl border border-slate-200 focus:border-brand-green outline-none"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Enter 4-Digit PIN
+                  {profile?.wallet_pin ? 'New 4-Digit PIN' : 'Enter 4-Digit PIN'}
                 </label>
                 <input
                   type="password"
                   maxLength={4}
-                  autoFocus
+                  autoFocus={!profile?.wallet_pin}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   placeholder="• • • •"
@@ -1322,7 +1412,7 @@ export default function AccountPage() {
 
               <div>
                 <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Confirm 4-Digit PIN
+                  Confirm New PIN
                 </label>
                 <input
                   type="password"
@@ -1344,7 +1434,12 @@ export default function AccountPage() {
 
               <button
                 type="submit"
-                disabled={pinBusy || newPin.length !== 4 || confirmPin.length !== 4}
+                disabled={
+                  pinBusy ||
+                  newPin.length !== 4 ||
+                  confirmPin.length !== 4 ||
+                  (Boolean(profile?.wallet_pin) && currentPin.length !== 4)
+                }
                 className="w-full py-3 rounded-2xl bg-brand-green hover:bg-brand-green-dark text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
                 {pinBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Save Security PIN</span>}
@@ -1457,11 +1552,18 @@ export default function AccountPage() {
 
             {/* 4-Step Visual Progress Stepper */}
             {(() => {
+              const rawStatus = (previewOrder.fulfillment_status || 'confirmed').toLowerCase();
+              if (rawStatus === 'cancelled') {
+                return (
+                  <div className="bg-red-50 rounded-2xl p-4 border border-red-200 text-xs text-red-800 font-semibold">
+                    This order has been cancelled. If you were charged, please contact support with reference #{previewOrder.reference}.
+                  </div>
+                );
+              }
+
+              const normalizedStatus = rawStatus === 'packing' ? 'processing' : rawStatus;
               const statusOrder = ['confirmed', 'processing', 'out_for_delivery', 'delivered'];
-              const currentIdx = Math.max(
-                0,
-                statusOrder.indexOf((previewOrder.fulfillment_status || 'confirmed').toLowerCase())
-              );
+              const currentIdx = Math.max(0, statusOrder.indexOf(normalizedStatus));
               const steps = [
                 { key: 'confirmed', label: 'Order Confirmed', desc: 'Payment & basket logged' },
                 { key: 'processing', label: 'Packing Items', desc: 'Sealed & checked at hub' },

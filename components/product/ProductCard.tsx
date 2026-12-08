@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Heart, Plus, Minus, ThumbsUp, MessageSquare } from 'lucide-react';
 import { Product } from '@/types/product';
-import { formatNaira, calculateDiscount } from '@/lib/utils';
+import { formatNaira } from '@/lib/utils';
 import { useCartStore } from '@/lib/store/useCartStore';
 import { useProductFeedbackSummary } from '@/lib/useProductFeedback';
 
@@ -17,7 +17,6 @@ export default function ProductCard({ product, compact }: ProductCardProps) {
   const { likeCount, commentCount, likedByMe, toggleLike } = useProductFeedbackSummary(product.id);
   const quantity = getItemQuantity(product.id);
   const isWished = isInWishlist(product.id);
-  const discount = calculateDiscount(product.price, product.oldPrice);
   const isOutOfStock = product.stock <= 0;
 
   return (
@@ -35,11 +34,6 @@ export default function ProductCard({ product, compact }: ProductCardProps) {
 
         {/* Tags */}
         <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10">
-          {discount > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-brand-coral text-white text-[10px] font-extrabold uppercase">
-              −{discount}%
-            </span>
-          )}
           {product.badge === 'bestseller' && (
             <span className="px-2 py-0.5 rounded-full bg-brand-amber text-brand-ink text-[10px] font-extrabold uppercase">
               Popular
@@ -117,11 +111,6 @@ export default function ProductCard({ product, compact }: ProductCardProps) {
             <span className="font-extrabold text-xs sm:text-sm text-brand-ink tracking-tight">
               {formatNaira(product.price)}
             </span>
-            {product.oldPrice && (
-              <span className="text-[10px] text-gray-400 line-through">
-                {formatNaira(product.oldPrice)}
-              </span>
-            )}
           </div>
 
           {/* Interactive Chowdeck / Instacart Stepper */}

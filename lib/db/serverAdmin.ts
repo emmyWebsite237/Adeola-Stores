@@ -1,20 +1,44 @@
 export const SUPABASE_URL =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ofpheisrsxochsldqcbt.supabase.co';
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.LADYDEE_SUPABASE_URL ||
+  '';
+
+export const SUPABASE_ANON_KEY =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.LADYDEE_SUPABASE_ANON_KEY ||
+  '';
 
 export const SERVICE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9mcGhlaXNyc3hvY2hzbGRxY2J0Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzUzNzQ5MSwiZXhwIjoyMTA5MTEzNDkxfQ.XOCSoKjIufSC1-7ODcIIUJ_vlDc_tGjGtv6Y2AGbD7U';
+  process.env.LADYDEE_SUPABASE_SERVICE_ROLE_KEY ||
+  '';
+
+export const isServerSupabaseConfigured = Boolean(
+  SUPABASE_URL &&
+  SERVICE_KEY &&
+  !SUPABASE_URL.includes('your-project-id') &&
+  !SERVICE_KEY.includes('placeholder')
+);
+
+export function requireSupabaseServerConfig(): { url: string; serviceKey: string } {
+  if (!isServerSupabaseConfigured) {
+    throw new Error('Server Supabase configuration is missing (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).');
+  }
+  return { url: SUPABASE_URL, serviceKey: SERVICE_KEY };
+}
 
 export function supabaseServiceHeaders(extra?: Record<string, string>) {
+  const { serviceKey } = requireSupabaseServerConfig();
   return {
-    apikey: SERVICE_KEY,
-    Authorization: `Bearer ${SERVICE_KEY}`,
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
     'Content-Type': 'application/json',
     ...extra,
   };
 }
 
 export async function getSettingJson<T>(key: string, fallback: T): Promise<T> {
+  if (!isServerSupabaseConfigured) return fallback;
   try {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/site_settings?key=eq.${encodeURIComponent(key)}&select=value`,
@@ -33,6 +57,7 @@ export async function getSettingJson<T>(key: string, fallback: T): Promise<T> {
 }
 
 export async function getSettingsByPrefix<T>(prefix: string): Promise<Array<{ key: string; value: T }>> {
+  if (!isServerSupabaseConfigured) return [];
   try {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/site_settings?key=like.${encodeURIComponent(prefix + '%')}&select=key,value`,
@@ -59,6 +84,7 @@ export async function getSettingsByPrefix<T>(prefix: string): Promise<Array<{ ke
 }
 
 export async function setSettingJson(key: string, value: unknown, updatedBy = 'system'): Promise<boolean> {
+  if (!isServerSupabaseConfigured) return false;
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/site_settings?on_conflict=key`, {
       method: 'POST',

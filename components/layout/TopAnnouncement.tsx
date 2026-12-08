@@ -38,7 +38,7 @@ export default function TopAnnouncement() {
       link: '/cook',
     },
     {
-      icon: <Tag className="w-3.5 h-3.5 text-coral-400 flex-shrink-0" />,
+      icon: <Tag className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />,
       text: 'Wallet Payments Now Live! Top up & pay securely with your 4-digit PIN',
       link: '/account',
     },

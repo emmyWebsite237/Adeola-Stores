@@ -1,35 +1,78 @@
 import { NextResponse } from 'next/server';
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ofpheisrsxochsldqcbt.supabase.co';
-const SERVICE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9mcGhlaXNyc3hvY2hzbGRxY2J0Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzUzNzQ5MSwiZXhwIjoyMTA5MTEzNDkxfQ.XOCSoKjIufSC1-7ODcIIUJ_vlDc_tGjGtv6Y2AGbD7U';
+import {
+  SUPABASE_URL,
+  isServerSupabaseConfigured,
+  supabaseServiceHeaders,
+} from '@/lib/db/serverAdmin';
+import {
+  getAuthenticatedCustomer,
+  hashSecret,
+  verifySecret,
+} from '@/lib/auth/serverAuth';
 
 export async function POST(req: Request) {
   try {
-    const { userId, pin } = await req.json();
+    if (!isServerSupabaseConfigured) {
+      return NextResponse.json({ error: 'Database is not configured.' }, { status: 503 });
+    }
 
-    if (!userId || !pin || !/^\d{4}$/.test(pin.toString())) {
+    const customer = await getAuthenticatedCustomer(req);
+    if (!customer) {
+      return NextResponse.json(
+        { error: 'Please sign in to set or update your Wallet PIN.' },
+        { status: 401 }
+      );
+    }
+
+    const { pin, currentPin } = await req.json();
+
+    if (!pin || !/^\d{4}$/.test(String(pin).trim())) {
       return NextResponse.json(
         { error: 'A 4-digit numeric PIN is required (e.g. 1234).' },
         { status: 400 }
       );
     }
 
-    const cleanPin = pin.toString().trim();
+    const cleanPin = String(pin).trim();
 
-    const updateRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}`, {
-      method: 'PATCH',
-      headers: {
-        apikey: SERVICE_KEY,
-        Authorization: `Bearer ${SERVICE_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        wallet_pin: cleanPin,
-        updated_at: new Date().toISOString(),
-      }),
-    });
+    // Check if user already has a PIN; require currentPin if rotating an existing PIN
+    const profileRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(customer.id)}&select=id,wallet_pin`,
+      { headers: supabaseServiceHeaders(), cache: 'no-store' }
+    );
+
+    if (!profileRes.ok) {
+      return NextResponse.json({ error: 'User profile not found.' }, { status: 404 });
+    }
+
+    const profiles = await profileRes.json();
+    const profile = Array.isArray(profiles) ? profiles[0] : null;
+    if (!profile) {
+      return NextResponse.json({ error: 'User profile not found.' }, { status: 404 });
+    }
+
+    if (profile.wallet_pin) {
+      if (!currentPin || !verifySecret(String(currentPin).trim(), String(profile.wallet_pin))) {
+        return NextResponse.json(
+          { error: 'Current 4-digit PIN is required and must match to change your PIN.' },
+          { status: 403 }
+        );
+      }
+    }
+
+    const hashedPin = hashSecret(cleanPin);
+
+    const updateRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(customer.id)}`,
+      {
+        method: 'PATCH',
+        headers: supabaseServiceHeaders(),
+        body: JSON.stringify({
+          wallet_pin: hashedPin,
+          updated_at: new Date().toISOString(),
+        }),
+      }
+    );
 
     if (!updateRes.ok) {
       return NextResponse.json({ error: 'Failed to save security PIN.' }, { status: 500 });
@@ -37,7 +80,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      message: '4-digit security PIN set successfully.',
+      message: '4-digit security PIN set securely.',
     });
   } catch (error: any) {
     console.error('[Set PIN Error]:', error);

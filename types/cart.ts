@@ -6,13 +6,6 @@ export interface CartItem {
   quantity: number;
 }
 
-export interface Coupon {
-  code: string;
-  type: 'percent' | 'fixed';
-  value: number;
-  minSubtotal?: number;
-}
-
 export interface OrderCustomer {
   name: string;
   email: string;
@@ -37,7 +30,6 @@ export interface Order {
   }[];
   subtotal: number;
   deliveryFee: number;
-  deliveryDiscount: number;
   vat: number;
   total: number;
   zone: string;

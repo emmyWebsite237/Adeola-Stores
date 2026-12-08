@@ -1,34 +1,30 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Product } from '@/types/product';
-import { CartItem, Coupon } from '@/types/cart';
+import { CartItem } from '@/types/cart';
 import { DELIVERY_ZONES } from '@/data/products';
 
 interface CartState {
   items: CartItem[];
   wishlist: string[];
-  coupon: Coupon | null;
   zoneId: string;
-  
+
   // Cart Actions
   addItem: (product: Product, quantity?: number) => void;
   removeItem: (productId: string) => void;
   setQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
-  
+
   // Wishlist Actions
   toggleWishlist: (productId: string) => void;
   isInWishlist: (productId: string) => boolean;
-  
-  // Coupon & Zone Actions
-  applyCoupon: (code: string) => boolean;
-  removeCoupon: () => void;
+
+  // Zone Actions
   setZoneId: (zoneId: string) => void;
-  
+
   // Computed / Getter methods
   getItemQuantity: (productId: string) => number;
   getSubtotal: () => number;
-  getDiscount: () => number;
   getDeliveryFee: () => number;
   getFreeDeliveryThreshold: () => number;
   getFreeDeliveryGap: () => number;
@@ -37,34 +33,36 @@ interface CartState {
 }
 
 const FREE_DELIVERY_THRESHOLD = 50000; // ₦50,000 across Lagos
-const VAT_RATE = 0.075; // 7.5%
 
-const VALID_COUPONS: Record<string, Coupon> = {
-  WELCOME10: { code: 'WELCOME10', type: 'percent', value: 10 },
-  LADYDEE5: { code: 'LADYDEE5', type: 'percent', value: 5 },
-  ADEOLA5: { code: 'LADYDEE5', type: 'percent', value: 5 },
-  FREEDEL: { code: 'FREEDEL', type: 'fixed', value: 2000, minSubtotal: 20000 },
-};
+function clampQuantity(qty: number, stock?: number): number {
+  const maxAllowed = typeof stock === 'number' && stock > 0 ? Math.min(99, stock) : 99;
+  return Math.max(0, Math.min(maxAllowed, Math.floor(qty)));
+}
 
 export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
       items: [],
       wishlist: [],
-      coupon: null,
       zoneId: 'mainland',
 
       addItem: (product, quantity = 1) => {
+        if (typeof product.stock === 'number' && product.stock <= 0) {
+          return;
+        }
         const { items } = get();
         const existing = items.find((it) => it.id === product.id);
         if (existing) {
+          const nextQty = clampQuantity(existing.quantity + quantity, product.stock);
           set({
             items: items.map((it) =>
-              it.id === product.id ? { ...it, quantity: it.quantity + quantity } : it
+              it.id === product.id ? { ...it, product, quantity: nextQty } : it
             ),
           });
         } else {
-          set({ items: [...items, { id: product.id, product, quantity }] });
+          const nextQty = clampQuantity(quantity, product.stock);
+          if (nextQty <= 0) return;
+          set({ items: [...items, { id: product.id, product, quantity: nextQty }] });
         }
       },
 
@@ -78,13 +76,15 @@ export const useCartStore = create<CartState>()(
           return;
         }
         set({
-          items: get().items.map((it) =>
-            it.id === productId ? { ...it, quantity: Math.min(99, quantity) } : it
-          ),
+          items: get().items.map((it) => {
+            if (it.id !== productId) return it;
+            const nextQty = clampQuantity(quantity, it.product.stock);
+            return { ...it, quantity: Math.max(1, nextQty) };
+          }),
         });
       },
 
-      clearCart: () => set({ items: [], coupon: null }),
+      clearCart: () => set({ items: [] }),
 
       toggleWishlist: (productId) => {
         const { wishlist } = get();
@@ -98,22 +98,6 @@ export const useCartStore = create<CartState>()(
 
       isInWishlist: (productId) => get().wishlist.includes(productId),
 
-      applyCoupon: (code) => {
-        const clean = code.trim().toUpperCase();
-        const found = VALID_COUPONS[clean];
-        if (found) {
-          const sub = get().getSubtotal();
-          if (found.minSubtotal && sub < found.minSubtotal) {
-            return false;
-          }
-          set({ coupon: found });
-          return true;
-        }
-        return false;
-      },
-
-      removeCoupon: () => set({ coupon: null }),
-
       setZoneId: (zoneId) => set({ zoneId }),
 
       getItemQuantity: (productId) => {
@@ -125,20 +109,10 @@ export const useCartStore = create<CartState>()(
         return get().items.reduce((sum, it) => sum + it.product.price * it.quantity, 0);
       },
 
-      getDiscount: () => {
-        const { coupon } = get();
-        const sub = get().getSubtotal();
-        if (!coupon || sub <= 0) return 0;
-        if (coupon.type === 'percent') {
-          return Math.round((sub * coupon.value) / 100);
-        }
-        return Math.min(sub, coupon.value);
-      },
-
       getDeliveryFee: () => {
         const { zoneId } = get();
         const sub = get().getSubtotal();
-        if (sub >= FREE_DELIVERY_THRESHOLD) return 0;
+        if (sub <= 0 || sub >= FREE_DELIVERY_THRESHOLD) return 0;
         const z = DELIVERY_ZONES.find((zn) => zn.id === zoneId) || DELIVERY_ZONES[0];
         return z.fee;
       },
@@ -152,10 +126,8 @@ export const useCartStore = create<CartState>()(
 
       getTotal: () => {
         const sub = get().getSubtotal();
-        const disc = get().getDiscount();
         const fee = get().getDeliveryFee();
-        const vat = Math.round((sub - disc) * VAT_RATE);
-        return Math.max(0, sub - disc + fee + vat);
+        return Math.max(0, sub + fee);
       },
 
       getTotalCount: () => {
@@ -163,7 +135,7 @@ export const useCartStore = create<CartState>()(
       },
     }),
     {
-      name: 'adeola_cart_v2',
+      name: 'ladydee_cart_v1',
     }
   )
 );

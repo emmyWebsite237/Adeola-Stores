@@ -1,5 +1,25 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/db/supabase';
+import {
+  SUPABASE_URL,
+  isServerSupabaseConfigured,
+  supabaseServiceHeaders,
+} from '@/lib/db/serverAdmin';
+import {
+  attachAdminSessionCookie,
+  clearAdminSessionCookie,
+  hashSecret,
+  isAdminSessionSecretConfigured,
+  verifyAdminSession,
+  verifySecret,
+} from '@/lib/auth/serverAuth';
+
+export async function GET(req: Request) {
+  const session = verifyAdminSession(req);
+  if (!session.valid) {
+    return NextResponse.json({ authenticated: false }, { status: 401 });
+  }
+  return NextResponse.json({ authenticated: true, username: session.username });
+}
 
 export async function POST(req: Request) {
   try {
@@ -12,48 +32,67 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!supabase) {
-      // Fallback check if Supabase is offline
-      if (username === 'adeola_admin' && password === 'AdeolaStores2026!') {
-        return NextResponse.json({
-          success: true,
-          user: { username: 'adeola_admin', role: 'admin' },
-        });
-      }
+    if (!isServerSupabaseConfigured) {
       return NextResponse.json(
-        { success: false, error: 'Database unconfigured.' },
+        { success: false, error: 'Server database configuration is missing.' },
+        { status: 503 }
+      );
+    }
+
+    if (!isAdminSessionSecretConfigured()) {
+      return NextResponse.json(
+        { success: false, error: 'Server session signing key is not configured.' },
+        { status: 503 }
+      );
+    }
+
+    const cleanUsername = String(username).trim();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_credentials?username=eq.${encodeURIComponent(cleanUsername)}&select=id,username,password_hash,role&limit=1`,
+      { headers: supabaseServiceHeaders(), cache: 'no-store' }
+    );
+
+    if (!res.ok) {
+      return NextResponse.json(
+        { success: false, error: 'Unable to verify admin credentials.' },
         { status: 500 }
       );
     }
 
-    const { data, error } = await supabase
-      .from('admin_credentials')
-      .select('*')
-      .eq('username', username.trim())
-      .single();
+    const rows = await res.json();
+    const data = Array.isArray(rows) ? rows[0] : null;
 
-    if (error || !data) {
+    if (!data || !verifySecret(String(password), String(data.password_hash || ''))) {
       return NextResponse.json(
         { success: false, error: 'Invalid admin username or password.' },
         { status: 401 }
       );
     }
 
-    // Direct match against password_hash stored in Supabase
-    if (data.password_hash !== password) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid admin username or password.' },
-        { status: 401 }
-      );
+    // Transparently upgrade legacy plaintext password_hash to scrypt hash upon successful login
+    if (data.password_hash && !String(data.password_hash).startsWith('scrypt$')) {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/admin_credentials?id=eq.${encodeURIComponent(data.id)}`,
+        {
+          method: 'PATCH',
+          headers: supabaseServiceHeaders(),
+          body: JSON.stringify({
+            password_hash: hashSecret(String(password)),
+            updated_at: new Date().toISOString(),
+          }),
+        }
+      ).catch(() => {});
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       user: {
         username: data.username,
-        role: data.role,
+        role: data.role || 'admin',
       },
     });
+    attachAdminSessionCookie(response, data.username);
+    return response;
   } catch (err: any) {
     console.error('[Admin Auth API Error]:', err);
     return NextResponse.json(
@@ -63,65 +102,90 @@ export async function POST(req: Request) {
   }
 }
 
-// Update admin credentials
 export async function PATCH(req: Request) {
   try {
-    const { currentUsername, currentPassword, newUsername, newPassword } = await req.json();
-
-    if (!currentUsername || !currentPassword || !newPassword) {
+    const session = verifyAdminSession(req);
+    if (!session.valid || !session.username) {
       return NextResponse.json(
-        { success: false, error: 'Current credentials and new password are required.' },
+        { success: false, error: 'Admin authentication required.' },
+        { status: 401 }
+      );
+    }
+
+    if (!isServerSupabaseConfigured) {
+      return NextResponse.json(
+        { success: false, error: 'Server database configuration is missing.' },
+        { status: 503 }
+      );
+    }
+
+    const { currentPassword, newUsername, newPassword } = await req.json();
+
+    if (!currentPassword || !newPassword || String(newPassword).length < 8) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Current password and a new password (at least 8 characters) are required.',
+        },
         { status: 400 }
       );
     }
 
-    if (!supabase) {
+    const lookupRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_credentials?username=eq.${encodeURIComponent(session.username)}&select=id,username,password_hash&limit=1`,
+      { headers: supabaseServiceHeaders(), cache: 'no-store' }
+    );
+
+    if (!lookupRes.ok) {
       return NextResponse.json(
-        { success: false, error: 'Database unconfigured.' },
+        { success: false, error: 'Failed to load admin credentials.' },
         { status: 500 }
       );
     }
 
-    // Verify current
-    const { data: currentCreds, error: fetchErr } = await supabase
-      .from('admin_credentials')
-      .select('*')
-      .eq('username', currentUsername.trim())
-      .single();
+    const rows = await lookupRes.json();
+    const currentCreds = Array.isArray(rows) ? rows[0] : null;
 
-    if (fetchErr || !currentCreds || currentCreds.password_hash !== currentPassword) {
+    if (!currentCreds || !verifySecret(String(currentPassword), String(currentCreds.password_hash || ''))) {
       return NextResponse.json(
         { success: false, error: 'Current password verification failed.' },
         { status: 401 }
       );
     }
 
-    const updatePayload: Record<string, any> = {
-      password_hash: newPassword,
-      updated_at: new Date().toISOString(),
-    };
+    const nextUsername =
+      newUsername && String(newUsername).trim()
+        ? String(newUsername).trim()
+        : currentCreds.username;
 
-    if (newUsername && newUsername.trim()) {
-      updatePayload.username = newUsername.trim();
-    }
+    const updateRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_credentials?id=eq.${encodeURIComponent(currentCreds.id)}`,
+      {
+        method: 'PATCH',
+        headers: supabaseServiceHeaders(),
+        body: JSON.stringify({
+          username: nextUsername,
+          password_hash: hashSecret(String(newPassword)),
+          updated_at: new Date().toISOString(),
+        }),
+      }
+    );
 
-    const { error: updateErr } = await supabase
-      .from('admin_credentials')
-      .update(updatePayload)
-      .eq('id', currentCreds.id);
-
-    if (updateErr) {
+    if (!updateRes.ok) {
+      const errText = await updateRes.text();
       return NextResponse.json(
-        { success: false, error: updateErr.message },
+        { success: false, error: errText || 'Failed to update credentials.' },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
-      message: 'Admin credentials successfully updated in Supabase.',
-      newUsername: updatePayload.username || currentUsername,
+      message: 'Admin credentials updated securely.',
+      newUsername: nextUsername,
     });
+    attachAdminSessionCookie(response, nextUsername);
+    return response;
   } catch (err: any) {
     console.error('[Admin Auth PATCH Error]:', err);
     return NextResponse.json(
@@ -129,4 +193,10 @@ export async function PATCH(req: Request) {
       { status: 500 }
     );
   }
+}
+
+export async function DELETE() {
+  const response = NextResponse.json({ success: true });
+  clearAdminSessionCookie(response);
+  return response;
 }

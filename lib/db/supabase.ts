@@ -362,12 +362,12 @@ export async function updateLiveProduct(
  * ALTER TABLE store_orders ENABLE ROW LEVEL SECURITY;
  * ALTER TABLE store_recipes ENABLE ROW LEVEL SECURITY;
  *
- * CREATE POLICY "Public read profiles" ON profiles FOR SELECT USING (true);
- * CREATE POLICY "Users manage own profile" ON profiles FOR ALL USING (auth.uid() = id);
- * CREATE POLICY "Public insert orders" ON store_orders FOR INSERT WITH CHECK (true);
- * CREATE POLICY "Public read orders" ON store_orders FOR SELECT USING (true);
+ * -- Users may only read and update their own profile row; wallet_pin stores an scrypt$ hash managed server-side
+ * CREATE POLICY "Users manage own profile" ON profiles FOR ALL USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+ * -- Orders are created and updated by server-side API routes using service_role; signed-in customers may read their own orders
+ * CREATE POLICY "Users read own orders" ON store_orders FOR SELECT USING (auth.uid() = user_id);
+ * -- Public read access for recipes; writes are restricted to server-side admin routes (service_role)
  * CREATE POLICY "Public read recipes" ON store_recipes FOR SELECT USING (true);
- * CREATE POLICY "Admin manage recipes" ON store_recipes FOR ALL USING (true);
  *
  * CREATE TABLE IF NOT EXISTS store_products (
  *   id TEXT PRIMARY KEY,
@@ -375,7 +375,6 @@ export async function updateLiveProduct(
  *   short TEXT,
  *   description TEXT,
  *   price NUMERIC NOT NULL,
- *   old_price NUMERIC,
  *   size TEXT,
  *   image TEXT,
  *   category TEXT NOT NULL,
@@ -390,5 +389,4 @@ export async function updateLiveProduct(
  *
  * ALTER TABLE store_products ENABLE ROW LEVEL SECURITY;
  * CREATE POLICY "Public read products" ON store_products FOR SELECT USING (true);
- * CREATE POLICY "Admin manage products" ON store_products FOR ALL USING (true);
  */

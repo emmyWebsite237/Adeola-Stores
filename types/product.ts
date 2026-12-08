@@ -3,7 +3,6 @@ export interface Product {
   name: string;
   category: string;
   price: number;
-  oldPrice?: number;
   size: string;
   image: string;
   rating: number;

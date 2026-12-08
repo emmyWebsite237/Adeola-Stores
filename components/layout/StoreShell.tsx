@@ -7,8 +7,6 @@ import Header from './Header';
 import CategoryPillBar from './CategoryPillBar';
 import MobileBottomNav from './MobileBottomNav';
 import Footer from './Footer';
-import WelcomeLeadModal from '@/components/ui/WelcomeLeadModal';
-import PeriodicEngagementModal from '@/components/ui/PeriodicEngagementModal';
 import AIAssistantWidget from '@/components/ui/AIAssistantWidget';
 import UsernameSetupModal from '@/components/ui/UsernameSetupModal';
 import ReferralTracker from '@/components/ui/ReferralTracker';
@@ -26,7 +24,6 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
     pathname?.startsWith('/adeadmin112');
 
   if (isAdmin) {
-    // Admin pages get NO store chrome – they render their own layout
     return <>{children}</>;
   }
 
@@ -42,8 +39,6 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
       </div>
       <Footer />
       <MobileBottomNav />
-      <WelcomeLeadModal />
-      <PeriodicEngagementModal />
       <AIAssistantWidget />
       <UsernameSetupModal />
       <Suspense fallback={null}>

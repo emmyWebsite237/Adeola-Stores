@@ -202,15 +202,18 @@ function SignUpForm() {
           console.warn('[Signup] Profile initial notice:', profileErr);
         }
 
-        // Bind referral if user signed up via a referral link
-        if (referralCode) {
+        const token = data.session?.access_token;
+
+        // Bind referral if user signed up via a referral link and has an active session
+        if (referralCode && token) {
           try {
             await fetch('/api/referrals', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
               body: JSON.stringify({
-                newUserId: data.user.id,
-                newUserEmail: email.trim(),
                 newUserName: fullName.trim() || cleanUsername,
                 referralCode,
               }),
@@ -219,19 +222,24 @@ function SignUpForm() {
           } catch {}
         }
 
-        // Send Brevo welcome email (falls back gracefully if daily 300 limit reached)
-        try {
-          await fetch('/api/auth/welcome-email', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              email: email.trim(),
-              fullName: fullName.trim(),
-              username: cleanUsername,
-            }),
-          });
-        } catch (welcomeErr) {
-          console.warn('[Signup] Brevo welcome email notice:', welcomeErr);
+        // Send Brevo welcome email if authenticated session exists
+        if (token) {
+          try {
+            await fetch('/api/auth/welcome-email', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                email: email.trim(),
+                fullName: fullName.trim(),
+                username: cleanUsername,
+              }),
+            });
+          } catch (welcomeErr) {
+            console.warn('[Signup] Brevo welcome email notice:', welcomeErr);
+          }
         }
 
         // Bring up the celebratory bouncing modal

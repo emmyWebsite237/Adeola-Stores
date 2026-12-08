@@ -51,7 +51,7 @@ export default function BrevoNewsletter() {
             Get Weekly Lagos Market Price Alerts
           </h3>
           <p className="text-xs text-brand-muted leading-relaxed">
-            Stay ahead of foodstuff price drops, new weekly wholesale arrivals, and weekend discount bundles. No spam, unsubscribe anytime.
+            Stay ahead of foodstuff price updates, new weekly wholesale arrivals, and curated weekend pantry bundles. No spam, unsubscribe anytime.
           </p>
         </div>
 

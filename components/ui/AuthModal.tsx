@@ -213,6 +213,7 @@ export default function AuthModal({
           await upsertUserProfile({
             id: data.user.id,
             full_name: fullName.trim(),
+            username: cleanUsername,
             email: email.trim(),
             phone: phone.trim(),
             date_of_birth: dob,
@@ -221,19 +222,45 @@ export default function AuthModal({
           console.warn('[AuthModal] Profile upsert notice:', profileErr);
         }
 
-        // Send Brevo welcome email with Nigerian grocery vibes
+        const token = data.session?.access_token;
+
+        // Bind referral code if present in localStorage
         try {
-          await fetch('/api/auth/welcome-email', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              email: email.trim(),
-              fullName: fullName.trim(),
-              username: cleanUsername,
-            }),
-          });
-        } catch (welcomeErr) {
-          console.warn('[AuthModal] Brevo welcome email notice:', welcomeErr);
+          const referralCode = localStorage.getItem('ladydee_referral_code');
+          if (referralCode && token) {
+            await fetch('/api/referrals', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                newUserName: fullName.trim() || cleanUsername,
+                referralCode,
+              }),
+            });
+            localStorage.removeItem('ladydee_referral_code');
+          }
+        } catch {}
+
+        // Send Brevo welcome email if authenticated session exists
+        if (token) {
+          try {
+            await fetch('/api/auth/welcome-email', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                email: email.trim(),
+                fullName: fullName.trim(),
+                username: cleanUsername,
+              }),
+            });
+          } catch (welcomeErr) {
+            console.warn('[AuthModal] Brevo welcome email notice:', welcomeErr);
+          }
         }
 
         if (data.session) {
@@ -279,7 +306,7 @@ export default function AuthModal({
               {subtitle ||
                 (mode === 'signin'
                   ? 'Sign in to access your saved Lagos delivery details, track your dispatch rider, and complete your order.'
-                  : 'Join Ladydee Minimart to save your delivery addresses and get wholesale grocery discounts.')}
+                  : 'Join Ladydee Minimart to save your delivery addresses, manage your wallet, and reorder essentials in seconds.')}
             </p>
           </div>
 

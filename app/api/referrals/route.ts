@@ -1,15 +1,27 @@
 import { NextResponse } from 'next/server';
-import { getSettingJson, SUPABASE_URL, supabaseServiceHeaders } from '@/lib/db/serverAdmin';
-import { bindReferralSignup, ReferralRosterEntry, REFERRAL_REWARD_AMOUNT } from '@/lib/referrals';
+import {
+  SUPABASE_URL,
+  getSettingJson,
+  isServerSupabaseConfigured,
+  supabaseServiceHeaders,
+} from '@/lib/db/serverAdmin';
+import {
+  bindReferralSignup,
+  ReferralRosterEntry,
+  REFERRAL_REWARD_AMOUNT,
+} from '@/lib/referrals';
+import { getAuthenticatedCustomer } from '@/lib/auth/serverAuth';
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get('userId');
     const code = searchParams.get('code');
 
     // Public lookup for referral banner on /signup?ref=CODE
     if (code) {
+      if (!isServerSupabaseConfigured) {
+        return NextResponse.json({ valid: false });
+      }
       const clean = code.trim().replace(/^@/, '');
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean);
       const url = isUuid
@@ -29,11 +41,16 @@ export async function GET(req: Request) {
       return NextResponse.json({ valid: false });
     }
 
-    if (!userId) {
-      return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    // Authenticated user's own referral roster
+    const customer = await getAuthenticatedCustomer(req);
+    if (!customer) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
-    const roster = await getSettingJson<ReferralRosterEntry[]>(`referral_roster_${userId}`, []);
+    const roster = await getSettingJson<ReferralRosterEntry[]>(
+      `referral_roster_${customer.id}`,
+      []
+    );
     const rewardedCount = roster.filter((r) => r.status === 'rewarded').length;
     const totalEarned = rewardedCount * REFERRAL_REWARD_AMOUNT;
 
@@ -54,15 +71,26 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const { newUserId, newUserEmail, newUserName, referralCode } = await req.json();
+    const customer = await getAuthenticatedCustomer(req);
+    if (!customer) {
+      return NextResponse.json(
+        { bound: false, reason: 'Authentication required to bind referral.' },
+        { status: 401 }
+      );
+    }
 
-    if (!newUserId || !referralCode) {
-      return NextResponse.json({ bound: false, reason: 'Missing userId or referralCode' }, { status: 400 });
+    const { newUserName, referralCode } = await req.json();
+
+    if (!referralCode) {
+      return NextResponse.json(
+        { bound: false, reason: 'Missing referralCode' },
+        { status: 400 }
+      );
     }
 
     const result = await bindReferralSignup({
-      newUserId,
-      newUserEmail: newUserEmail || '',
+      newUserId: customer.id,
+      newUserEmail: customer.email || '',
       newUserName: newUserName || '',
       referralCode,
     });

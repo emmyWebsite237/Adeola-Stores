@@ -40,18 +40,12 @@ import {
 } from 'lucide-react';
 import { formatNaira } from '@/lib/utils';
 import {
-  supabase,
   isSupabaseConfigured,
-  fetchLiveOrders,
-  fetchLiveRecipes,
-  upsertLiveRecipe,
-  deleteLiveRecipe,
-  updateOrderStatus,
-  fetchLiveProducts,
-  updateLiveProduct,
   StoreOrderRecord,
   StoreRecipeRecord
 } from '@/lib/db/supabase';
+import { CATEGORIES } from '@/data/products';
+import { invalidateStoreProductsCache } from '@/lib/useStoreProducts';
 import { PAYSTACK_PUBLIC_KEY } from '@/lib/paystack';
 import DataMissing from '@/components/ui/DataMissing';
 import { SiteSettings, DEFAULT_SITE_SETTINGS } from '@/lib/useSiteSettings';
@@ -114,6 +108,7 @@ export default function AdminDashboardPage() {
     stock?: number;
     image?: string;
     category?: string;
+    isNew?: boolean;
   } | null>(null);
   const [productSaving, setProductSaving] = useState(false);
   const [productFeedback, setProductFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -143,7 +138,7 @@ export default function AdminDashboardPage() {
 
   // Admin Credentials Change State
   const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
-  const [adminNewUsername, setAdminNewUsername] = useState('adeola_admin');
+  const [adminNewUsername, setAdminNewUsername] = useState('');
   const [adminNewPassword, setAdminNewPassword] = useState('');
   const [adminCredSaving, setAdminCredSaving] = useState(false);
   const [adminCredFeedback, setAdminCredFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -152,8 +147,13 @@ export default function AdminDashboardPage() {
   const loadProducts = useCallback(async () => {
     setProductsLoading(true);
     try {
-      const data = await fetchLiveProducts();
-      setProducts(data);
+      const res = await fetch('/api/admin/products', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setProducts(Array.isArray(data.products) ? data.products : []);
+      } else {
+        setProducts([]);
+      }
     } catch (e) {
       console.error('[Admin]: Failed to load products', e);
       setProducts([]);
@@ -165,13 +165,13 @@ export default function AdminDashboardPage() {
   const loadOrders = useCallback(async () => {
     setOrdersLoading(true);
     try {
-      if (!supabase || !isSupabaseConfigured) {
-        console.warn('[Admin]: Supabase not configured — orders will be empty.');
+      const res = await fetch('/api/orders', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setOrders(Array.isArray(data.orders) ? data.orders : []);
+      } else {
         setOrders([]);
-        return;
       }
-      const data = await fetchLiveOrders();
-      setOrders(data);
     } catch (e) {
       console.error('[Admin]: Failed to load orders', e);
       setOrders([]);
@@ -183,13 +183,13 @@ export default function AdminDashboardPage() {
   const loadRecipes = useCallback(async () => {
     setRecipesLoading(true);
     try {
-      if (!supabase || !isSupabaseConfigured) {
-        console.warn('[Admin]: Supabase not configured — recipes will be empty.');
+      const res = await fetch('/api/recipes', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setRecipes(Array.isArray(data.recipes) ? data.recipes : []);
+      } else {
         setRecipes([]);
-        return;
       }
-      const data = await fetchLiveRecipes();
-      setRecipes(data);
     } catch (e) {
       console.error('[Admin]: Failed to load recipes', e);
       setRecipes([]);
@@ -201,7 +201,7 @@ export default function AdminDashboardPage() {
   const loadSettings = useCallback(async () => {
     setSettingsLoading(true);
     try {
-      const res = await fetch('/api/settings');
+      const res = await fetch('/api/settings', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (data?.settings) {
@@ -220,6 +220,12 @@ export default function AdminDashboardPage() {
     loadOrders();
     loadRecipes();
     loadSettings();
+    fetch('/api/admin/auth', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.username) setAdminNewUsername(data.username);
+      })
+      .catch(() => {});
   }, [loadProducts, loadOrders, loadRecipes, loadSettings]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -252,27 +258,36 @@ export default function AdminDashboardPage() {
     setProductSaving(true);
     setProductFeedback(null);
     try {
-      const success = await updateLiveProduct(editingProduct.id, {
-        name: editingProduct.name.trim(),
-        description: editingProduct.description.trim(),
-        price: Number(editingProduct.price),
-        stock: Number(editingProduct.stock || 50),
+      const targetId =
+        editingProduct.id.trim() ||
+        editingProduct.name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+
+      const parsedStock = Math.max(0, Math.floor(Number(editingProduct.stock ?? 50)));
+      const parsedPrice = Math.round(Number(editingProduct.price));
+
+      const res = await fetch('/api/admin/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: targetId,
+          name: editingProduct.name.trim(),
+          description: editingProduct.description.trim(),
+          price: parsedPrice,
+          size: (editingProduct.size || 'Standard').trim(),
+          stock: parsedStock,
+          image: (editingProduct.image || '/images/product-placeholder.svg').trim(),
+          category: editingProduct.category || 'pantry-grains',
+        }),
       });
 
-      if (success) {
-        setProducts((prev) =>
-          prev.map((p) =>
-            p.id === editingProduct.id
-              ? {
-                  ...p,
-                  name: editingProduct.name.trim(),
-                  description: editingProduct.description.trim(),
-                  price: Number(editingProduct.price),
-                  stock: Number(editingProduct.stock || 50),
-                }
-              : p
-          )
-        );
+      const data = await res.json();
+      if (res.ok && data.success) {
+        invalidateStoreProductsCache();
+        await loadProducts();
         setProductFeedback({
           type: 'success',
           message: `"${editingProduct.name}" saved to database successfully!`,
@@ -280,11 +295,11 @@ export default function AdminDashboardPage() {
         setTimeout(() => {
           setEditingProduct(null);
           setProductFeedback(null);
-        }, 1200);
+        }, 900);
       } else {
         setProductFeedback({
           type: 'error',
-          message: 'Failed to update product in database.',
+          message: data.error || 'Failed to save product in database.',
         });
       }
     } catch (err: any) {
@@ -306,7 +321,6 @@ export default function AdminDashboardPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          currentUsername: 'adeola_admin',
           currentPassword: adminCurrentPassword,
           newUsername: adminNewUsername.trim(),
           newPassword: adminNewPassword,
@@ -319,6 +333,7 @@ export default function AdminDashboardPage() {
         setAdminCredFeedback({ type: 'success', message: 'Admin credentials successfully updated in database!' });
         setAdminCurrentPassword('');
         setAdminNewPassword('');
+        if (data.newUsername) setAdminNewUsername(data.newUsername);
         setTimeout(() => setAdminCredFeedback(null), 5000);
       }
     } catch (err: any) {
@@ -330,13 +345,24 @@ export default function AdminDashboardPage() {
 
   // ─── Order Actions ─────────────────────────────────────────────────────
   const handleUpdateStatus = async (reference: string, newStatus: string) => {
-    // Optimistic update
+    const prevOrders = orders;
     setOrders((prev) =>
       prev.map((ord) =>
         ord.reference === reference ? { ...ord, fulfillment_status: newStatus } : ord
       )
     );
-    await updateOrderStatus(reference, newStatus);
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference, fulfillment_status: newStatus }),
+      });
+      if (!res.ok) {
+        setOrders(prevOrders);
+      }
+    } catch {
+      setOrders(prevOrders);
+    }
   };
 
   // ─── Recipe CRUD ───────────────────────────────────────────────────────
@@ -378,21 +404,31 @@ export default function AdminDashboardPage() {
     setRecipeSaving(true);
     setRecipeFeedback(null);
     try {
-      await upsertLiveRecipe({
-        id: editingRecipe.id,
-        slug: editingRecipe.slug || editingRecipe.name.toLowerCase().replace(/\s+/g, '-'),
-        name: editingRecipe.name,
-        headline: editingRecipe.headline,
-        image: editingRecipe.image,
-        prep_time: editingRecipe.prep_time,
-        cook_time: editingRecipe.cook_time,
-        servings: editingRecipe.servings,
-        difficulty: editingRecipe.difficulty,
-        category: editingRecipe.category,
-        description: editingRecipe.description,
-        instructions: editingRecipe.instructions.filter((s) => s.trim()),
-        ingredients: editingRecipe.ingredients.filter((i) => i.name.trim()),
+      const res = await fetch('/api/admin/recipes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingRecipe.id,
+          slug:
+            editingRecipe.slug ||
+            editingRecipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          name: editingRecipe.name,
+          headline: editingRecipe.headline,
+          image: editingRecipe.image,
+          prep_time: editingRecipe.prep_time,
+          cook_time: editingRecipe.cook_time,
+          servings: editingRecipe.servings,
+          difficulty: editingRecipe.difficulty,
+          category: editingRecipe.category,
+          description: editingRecipe.description,
+          instructions: editingRecipe.instructions.filter((s) => s.trim()),
+          ingredients: editingRecipe.ingredients.filter((i) => i.name.trim()),
+        }),
       });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to save recipe.');
+      }
       setRecipeFeedback({ type: 'success', message: `"${editingRecipe.name}" saved to database!` });
       setEditingRecipe(null);
       await loadRecipes();
@@ -407,7 +443,13 @@ export default function AdminDashboardPage() {
     if (!confirm(`Permanently delete "${recipeName}"? This cannot be undone.`)) return;
     setRecipeDeleting(recipeId);
     try {
-      await deleteLiveRecipe(recipeId);
+      const res = await fetch(`/api/admin/recipes?id=${encodeURIComponent(recipeId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to delete recipe.');
+      }
       setRecipeFeedback({ type: 'success', message: `"${recipeName}" deleted.` });
       await loadRecipes();
     } catch (err: any) {
@@ -470,17 +512,21 @@ export default function AdminDashboardPage() {
 
   // ─── Computed Stats ────────────────────────────────────────────────────
   const totalRevenue = orders.reduce((sum, ord) => sum + (Number(ord.total) || 0), 0);
-  const pendingFulfillment = orders.filter((o) => o.fulfillment_status !== 'delivered').length;
+  const pendingFulfillment = orders.filter(
+    (o) => o.fulfillment_status !== 'delivered' && o.fulfillment_status !== 'cancelled'
+  ).length;
   const isPaystackLive = !PAYSTACK_PUBLIC_KEY.includes('placeholder') && PAYSTACK_PUBLIC_KEY.startsWith('pk_live');
 
   // Filtered orders
   const filteredOrders = orders.filter((o) => {
+    const statusLower = (o.fulfillment_status || '').toLowerCase();
     const matchesFilter =
       orderFilter === 'all' ||
       (orderFilter === 'paid' && o.payment_status === 'paid') ||
-      (orderFilter === 'pending' && o.fulfillment_status === 'packing') ||
-      (orderFilter === 'delivery' && o.fulfillment_status === 'out_for_delivery') ||
-      (orderFilter === 'delivered' && o.fulfillment_status === 'delivered');
+      (orderFilter === 'pending' &&
+        (statusLower === 'confirmed' || statusLower === 'processing' || statusLower === 'packing' || statusLower === 'pending')) ||
+      (orderFilter === 'delivery' && statusLower === 'out_for_delivery') ||
+      (orderFilter === 'delivered' && statusLower === 'delivered');
 
     const matchesSearch =
       orderSearch === '' ||
@@ -509,7 +555,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="min-h-screen pb-16">
       {/* ─── Top Banner ──────────────────────────────────────────────────── */}
-      <div className="bg-store-forest text-white py-6 px-4 sm:px-8 border-b border-emerald-800">
+      <div className="bg-brand-green-dark text-white py-6 px-4 sm:px-8 border-b border-emerald-800">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -538,15 +584,20 @@ export default function AdminDashboardPage() {
             </button>
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-store-gold hover:bg-amber-400 text-slate-900 rounded-xl text-xs font-bold transition shadow-sm"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-amber hover:bg-amber-400 text-slate-900 rounded-xl text-xs font-bold transition shadow-sm"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               View Storefront
             </Link>
             <button
-              onClick={() => {
-                sessionStorage.removeItem('ladydee_admin_authenticated');
-                sessionStorage.removeItem('ladydee_admin_user');
+              onClick={async () => {
+                try {
+                  await fetch('/api/admin/auth', { method: 'DELETE' });
+                } catch {}
+                try {
+                  sessionStorage.removeItem('ladydee_admin_authenticated');
+                  sessionStorage.removeItem('ladydee_admin_user');
+                } catch {}
                 window.location.reload();
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/30 rounded-xl text-xs font-semibold transition"
@@ -625,7 +676,7 @@ export default function AdminDashboardPage() {
           </div>
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
             <div className="text-xs text-slate-500 font-semibold mb-1">Average Order Value</div>
-            <div className="text-2xl font-extrabold text-store-forest">
+            <div className="text-2xl font-extrabold text-brand-green-dark">
               {formatNaira(orders.length ? Math.round(totalRevenue / orders.length) : 0)}
             </div>
             <div className="text-[11px] text-slate-500 mt-1">Per transaction</div>
@@ -646,7 +697,7 @@ export default function AdminDashboardPage() {
               onClick={() => setActiveTab(id)}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
                 activeTab === id
-                  ? 'bg-store-forest text-white shadow-sm'
+                  ? 'bg-brand-green-dark text-white shadow-sm'
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -674,7 +725,7 @@ export default function AdminDashboardPage() {
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">Store Products &amp; Pricing</h2>
                   <p className="text-xs text-slate-500">
-                    Live inventory synchronized with database. Click &ldquo;Edit&rdquo; on any item to update its name, description, or price.
+                    Live inventory synchronized with database. Click &ldquo;Edit&rdquo; on any item to update price, stock, or details.
                   </p>
                 </div>
 
@@ -682,6 +733,26 @@ export default function AdminDashboardPage() {
                   <span className="text-xs font-bold text-slate-500">
                     {filteredProducts.length} of {products.length} Products
                   </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingProduct({
+                        id: '',
+                        name: '',
+                        description: '',
+                        price: 1000,
+                        size: 'Standard',
+                        stock: 50,
+                        image: '/images/product-placeholder.svg',
+                        category: CATEGORIES[0]?.id || 'pantry-grains',
+                        isNew: true,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-brand-green-dark hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Product</span>
+                  </button>
                   <button
                     type="button"
                     onClick={loadProducts}
@@ -701,7 +772,7 @@ export default function AdminDashboardPage() {
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
                   placeholder="Search products by name, category, or description..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-store-forest"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-green-dark"
                 />
                 {productSearch && (
                   <button
@@ -718,7 +789,7 @@ export default function AdminDashboardPage() {
             {/* Product List */}
             {productsLoading ? (
               <div className="p-12 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">
-                <Loader2 className="w-6 h-6 animate-spin mx-auto text-store-forest mb-2" />
+                <Loader2 className="w-6 h-6 animate-spin mx-auto text-brand-green-dark mb-2" />
                 Loading store products from database…
               </div>
             ) : filteredProducts.length === 0 ? (
@@ -769,12 +840,16 @@ export default function AdminDashboardPage() {
 
                     <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
                       <div>
-                        <span className="text-sm font-black text-store-forest">
+                        <span className="text-sm font-black text-brand-green-dark">
                           {formatNaira(Number(p.price))}
                         </span>
                         {p.stock !== undefined && (
-                          <span className="text-[10px] text-slate-400 block font-semibold">
-                            {p.stock} units in stock
+                          <span
+                            className={`text-[10px] block font-semibold ${
+                              Number(p.stock) === 0 ? 'text-red-600' : 'text-slate-400'
+                            }`}
+                          >
+                            {Number(p.stock) === 0 ? 'Out of stock (0)' : `${p.stock} units in stock`}
                           </span>
                         )}
                       </div>
@@ -788,7 +863,7 @@ export default function AdminDashboardPage() {
                             description: p.description || p.short || '',
                             price: Number(p.price),
                             size: p.size || '',
-                            stock: Number(p.stock || 50),
+                            stock: Number(p.stock ?? 50),
                             image: p.image || '',
                             category: p.category || '',
                           });
@@ -804,7 +879,7 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
-            {/* Product Edit Popup Modal */}
+            {/* Product Edit/Create Popup Modal */}
             {editingProduct && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
                 <div className="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl border border-emerald-100 relative max-h-[90vh] overflow-y-auto">
@@ -821,11 +896,11 @@ export default function AdminDashboardPage() {
 
                   <div className="flex items-center gap-3 mb-5">
                     <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                      <ShoppingBag className="w-6 h-6 text-store-forest" />
+                      <ShoppingBag className="w-6 h-6 text-brand-green-dark" />
                     </div>
                     <div>
                       <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
-                        Edit Product Details
+                        {editingProduct.isNew ? 'Add New Store Product' : 'Edit Product Details'}
                       </h3>
                       <p className="text-xs text-slate-500">
                         Updates save directly to the database and reflect across the store immediately.
@@ -855,7 +930,7 @@ export default function AdminDashboardPage() {
                         required
                         value={editingProduct.name}
                         onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:border-store-forest outline-none"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:border-brand-green-dark outline-none"
                       />
                     </div>
 
@@ -867,11 +942,11 @@ export default function AdminDashboardPage() {
                         <input
                           type="number"
                           required
-                          min="0"
+                          min="1"
                           step="50"
                           value={editingProduct.price}
                           onChange={(e) => setEditingProduct({ ...editingProduct, price: Number(e.target.value) })}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:border-store-forest outline-none"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:border-brand-green-dark outline-none"
                         />
                       </div>
 
@@ -884,21 +959,53 @@ export default function AdminDashboardPage() {
                           value={editingProduct.size || ''}
                           onChange={(e) => setEditingProduct({ ...editingProduct, size: e.target.value })}
                           placeholder="e.g. 50kg Bag, 1 Tin"
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:border-store-forest outline-none"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:border-brand-green-dark outline-none"
                         />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                          Stock Quantity (Units)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={editingProduct.stock ?? 50}
+                          onChange={(e) => setEditingProduct({ ...editingProduct, stock: Number(e.target.value) })}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:border-brand-green-dark outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                          Category
+                        </label>
+                        <select
+                          value={editingProduct.category || 'pantry-grains'}
+                          onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:border-brand-green-dark outline-none"
+                        >
+                          {CATEGORIES.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
                     <div>
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                        Stock Quantity (Units)
+                        Image Path / URL
                       </label>
                       <input
-                        type="number"
-                        min="0"
-                        value={editingProduct.stock || 50}
-                        onChange={(e) => setEditingProduct({ ...editingProduct, stock: Number(e.target.value) })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:border-store-forest outline-none"
+                        type="text"
+                        value={editingProduct.image || ''}
+                        onChange={(e) => setEditingProduct({ ...editingProduct, image: e.target.value })}
+                        placeholder="/images/products/..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono text-slate-900 focus:border-brand-green-dark outline-none"
                       />
                     </div>
 
@@ -911,7 +1018,7 @@ export default function AdminDashboardPage() {
                         required
                         value={editingProduct.description}
                         onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:border-store-forest outline-none resize-none leading-relaxed"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:border-brand-green-dark outline-none resize-none leading-relaxed"
                       />
                     </div>
 
@@ -929,7 +1036,7 @@ export default function AdminDashboardPage() {
                       <button
                         type="submit"
                         disabled={productSaving}
-                        className="px-5 py-2.5 rounded-xl bg-store-forest hover:bg-emerald-900 text-white text-xs font-extrabold flex items-center gap-2 shadow-sm transition disabled:opacity-50 cursor-pointer"
+                        className="px-5 py-2.5 rounded-xl bg-brand-green-dark hover:bg-emerald-900 text-white text-xs font-extrabold flex items-center gap-2 shadow-sm transition disabled:opacity-50 cursor-pointer"
                       >
                         {productSaving ? (
                           <>
@@ -974,7 +1081,7 @@ export default function AdminDashboardPage() {
                     onClick={() => setOrderFilter(btn.id)}
                     className={`px-3 py-1.5 rounded-xl font-semibold transition ${
                       orderFilter === btn.id
-                        ? 'bg-store-forest text-white'
+                        ? 'bg-brand-green-dark text-white'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
@@ -992,14 +1099,14 @@ export default function AdminDashboardPage() {
                 placeholder="Search by order ref, customer name, or phone…"
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                className="w-full pl-10 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
               />
             </div>
 
             {/* Orders List */}
             {ordersLoading ? (
               <div className="py-12 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin text-store-forest" />
+                <Loader2 className="w-5 h-5 animate-spin text-brand-green-dark" />
                 Loading live customer orders…
               </div>
             ) : !isSupabaseConfigured ? (
@@ -1062,13 +1169,13 @@ export default function AdminDashboardPage() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                        <Truck className="w-3.5 h-3.5 text-store-forest" />
+                        <Truck className="w-3.5 h-3.5 text-brand-green-dark" />
                         <span>Status:</span>
                         <span className="font-bold text-slate-800 capitalize">
                           {ord.fulfillment_status.replace(/_/g, ' ')}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         {ord.fulfillment_status !== 'packing' && (
                           <button
                             onClick={() => handleUpdateStatus(ord.reference, 'packing')}
@@ -1091,6 +1198,14 @@ export default function AdminDashboardPage() {
                             className="px-2.5 py-1 text-[11px] rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold shadow-xs"
                           >
                             Delivered
+                          </button>
+                        )}
+                        {ord.fulfillment_status !== 'cancelled' && ord.fulfillment_status !== 'delivered' && (
+                          <button
+                            onClick={() => handleUpdateStatus(ord.reference, 'cancelled')}
+                            className="px-2.5 py-1 text-[11px] rounded-lg border border-red-200 text-red-600 hover:bg-red-50 font-semibold"
+                          >
+                            Cancel
                           </button>
                         )}
                       </div>
@@ -1146,7 +1261,7 @@ export default function AdminDashboardPage() {
                       type="text"
                       value={editingRecipe.name}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, name: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                       placeholder="e.g. Smoky Lagos Party Jollof Rice"
                     />
                   </div>
@@ -1156,7 +1271,7 @@ export default function AdminDashboardPage() {
                       type="text"
                       value={editingRecipe.category}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, category: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                       placeholder="e.g. Rice & Grains"
                     />
                   </div>
@@ -1166,7 +1281,7 @@ export default function AdminDashboardPage() {
                       type="text"
                       value={editingRecipe.headline}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, headline: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                       placeholder="Short catchy subtitle"
                     />
                   </div>
@@ -1176,7 +1291,7 @@ export default function AdminDashboardPage() {
                       type="text"
                       value={editingRecipe.image}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, image: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                       placeholder="e.g. /images/products/jollof-paste.webp"
                     />
                   </div>
@@ -1186,7 +1301,7 @@ export default function AdminDashboardPage() {
                       type="text"
                       value={editingRecipe.prep_time}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, prep_time: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                       placeholder="e.g. 20 mins"
                     />
                   </div>
@@ -1196,7 +1311,7 @@ export default function AdminDashboardPage() {
                       type="text"
                       value={editingRecipe.cook_time}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, cook_time: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                       placeholder="e.g. 45 mins"
                     />
                   </div>
@@ -1206,7 +1321,7 @@ export default function AdminDashboardPage() {
                       type="number"
                       value={editingRecipe.servings}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, servings: parseInt(e.target.value) || 1 })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                     />
                   </div>
                   <div>
@@ -1214,7 +1329,7 @@ export default function AdminDashboardPage() {
                     <select
                       value={editingRecipe.difficulty}
                       onChange={(e) => setEditingRecipe({ ...editingRecipe, difficulty: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                     >
                       <option value="Easy">Easy</option>
                       <option value="Medium">Medium</option>
@@ -1229,7 +1344,7 @@ export default function AdminDashboardPage() {
                     value={editingRecipe.description}
                     onChange={(e) => setEditingRecipe({ ...editingRecipe, description: e.target.value })}
                     rows={3}
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest resize-y"
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark resize-y"
                     placeholder="Detailed description of this recipe…"
                   />
                 </div>
@@ -1241,7 +1356,7 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       onClick={addInstruction}
-                      className="text-[11px] font-bold text-store-forest hover:underline flex items-center gap-1"
+                      className="text-[11px] font-bold text-brand-green-dark hover:underline flex items-center gap-1"
                     >
                       <Plus className="w-3 h-3" /> Add Step
                     </button>
@@ -1254,7 +1369,7 @@ export default function AdminDashboardPage() {
                           type="text"
                           value={step}
                           onChange={(e) => updateInstruction(idx, e.target.value)}
-                          className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                          className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                           placeholder={`Step ${idx + 1}…`}
                         />
                         {editingRecipe.instructions.length > 1 && (
@@ -1277,7 +1392,7 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       onClick={addIngredient}
-                      className="text-[11px] font-bold text-store-forest hover:underline flex items-center gap-1"
+                      className="text-[11px] font-bold text-brand-green-dark hover:underline flex items-center gap-1"
                     >
                       <Plus className="w-3 h-3" /> Add Ingredient
                     </button>
@@ -1289,21 +1404,21 @@ export default function AdminDashboardPage() {
                           type="text"
                           value={ing.name}
                           onChange={(e) => updateIngredient(idx, 'name', e.target.value)}
-                          className="col-span-4 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                          className="col-span-4 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                           placeholder="Ingredient name"
                         />
                         <input
                           type="text"
                           value={ing.amount}
                           onChange={(e) => updateIngredient(idx, 'amount', e.target.value)}
-                          className="col-span-3 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                          className="col-span-3 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                           placeholder="Amount"
                         />
                         <input
                           type="text"
                           value={ing.productId}
                           onChange={(e) => updateIngredient(idx, 'productId', e.target.value)}
-                          className="col-span-3 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-store-forest"
+                          className="col-span-3 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-brand-green-dark"
                           placeholder="Product ID"
                         />
                         <label className="col-span-1 flex items-center gap-1 text-[10px] text-slate-500">
@@ -1311,7 +1426,7 @@ export default function AdminDashboardPage() {
                             type="checkbox"
                             checked={ing.required}
                             onChange={(e) => updateIngredient(idx, 'required', e.target.checked)}
-                            className="rounded text-store-forest"
+                            className="rounded text-brand-green-dark"
                           />
                           Req
                         </label>
@@ -1331,7 +1446,7 @@ export default function AdminDashboardPage() {
                   <button
                     onClick={handleSaveRecipe}
                     disabled={recipeSaving}
-                    className="px-5 py-2.5 rounded-xl bg-store-forest text-white text-xs font-bold flex items-center gap-2 hover:bg-emerald-800 transition disabled:opacity-50"
+                    className="px-5 py-2.5 rounded-xl bg-brand-green-dark text-white text-xs font-bold flex items-center gap-2 hover:bg-emerald-800 transition disabled:opacity-50"
                   >
                     {recipeSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     {recipeSaving ? 'Saving…' : 'Save Recipe to Database'}
@@ -1355,7 +1470,7 @@ export default function AdminDashboardPage() {
                 </div>
                 <button
                   onClick={handleNewRecipe}
-                  className="px-4 py-2 rounded-xl bg-store-forest text-white text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-800 transition"
+                  className="px-4 py-2 rounded-xl bg-brand-green-dark text-white text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-800 transition"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   New Recipe
@@ -1364,7 +1479,7 @@ export default function AdminDashboardPage() {
 
               {recipesLoading ? (
                 <div className="py-12 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
-                  <Loader2 className="w-5 h-5 animate-spin text-store-forest" />
+                  <Loader2 className="w-5 h-5 animate-spin text-brand-green-dark" />
                   Loading recipes from database…
                 </div>
               ) : !isSupabaseConfigured ? (
@@ -1442,7 +1557,7 @@ export default function AdminDashboardPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
               <div>
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-store-forest flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-brand-green-dark flex items-center justify-center">
                     <Share2 className="w-4 h-4" />
                   </div>
                   <h2 className="text-lg font-bold text-slate-900">Store Contact &amp; Social Handles</h2>
@@ -1474,7 +1589,7 @@ export default function AdminDashboardPage() {
               {/* Group 1: Hotlines & Direct Messaging */}
               <div className="space-y-4">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-store-forest" />
+                  <Phone className="w-3.5 h-3.5 text-brand-green-dark" />
                   <span>1. Direct Hotlines &amp; Messaging</span>
                 </h3>
 
@@ -1490,7 +1605,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.phone}
                         onChange={(e) => setSiteSettings({ ...siteSettings, phone: e.target.value })}
                         placeholder="e.g. +234 800 000 0000"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
@@ -1509,7 +1624,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.whatsapp}
                         onChange={(e) => setSiteSettings({ ...siteSettings, whatsapp: e.target.value })}
                         placeholder="e.g. +234 800 000 0000"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                     <div className="flex items-center justify-between mt-1">
@@ -1534,7 +1649,7 @@ export default function AdminDashboardPage() {
               {/* Group 2: Support Email & Warehouse Location */}
               <div className="space-y-4">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-store-forest" />
+                  <MapPin className="w-3.5 h-3.5 text-brand-green-dark" />
                   <span>2. Official Email &amp; Lagos Warehouse Address</span>
                 </h3>
 
@@ -1550,7 +1665,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.email}
                         onChange={(e) => setSiteSettings({ ...siteSettings, email: e.target.value })}
                         placeholder="e.g. support@ladydeestores.com"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                   </div>
@@ -1566,7 +1681,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.address}
                         onChange={(e) => setSiteSettings({ ...siteSettings, address: e.target.value })}
                         placeholder="e.g. Ladydee Minimart Store, Lagos, Nigeria"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                   </div>
@@ -1580,7 +1695,7 @@ export default function AdminDashboardPage() {
                       value={siteSettings.delivery_zones}
                       onChange={(e) => setSiteSettings({ ...siteSettings, delivery_zones: e.target.value })}
                       placeholder="e.g. Ikeja, Lekki, Victoria Island, Surulere, Yaba, Maryland"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                     />
                   </div>
                 </div>
@@ -1589,7 +1704,7 @@ export default function AdminDashboardPage() {
               {/* Group 3: Public Social Media Handles */}
               <div className="space-y-4">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Share2 className="w-3.5 h-3.5 text-store-forest" />
+                  <Share2 className="w-3.5 h-3.5 text-brand-green-dark" />
                   <span>3. Public Social Media Handles (Displays in Store Footer)</span>
                 </h3>
 
@@ -1606,7 +1721,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.instagram}
                         onChange={(e) => setSiteSettings({ ...siteSettings, instagram: e.target.value })}
                         placeholder="e.g. @ladydeeminimart or https://instagram.com/ladydeeminimart"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                   </div>
@@ -1623,7 +1738,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.facebook}
                         onChange={(e) => setSiteSettings({ ...siteSettings, facebook: e.target.value })}
                         placeholder="e.g. ladydeeminimart or https://facebook.com/ladydeeminimart"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                   </div>
@@ -1640,7 +1755,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.twitter}
                         onChange={(e) => setSiteSettings({ ...siteSettings, twitter: e.target.value })}
                         placeholder="e.g. @ladydeeminimart or https://twitter.com/ladydeeminimart"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                   </div>
@@ -1657,7 +1772,7 @@ export default function AdminDashboardPage() {
                         value={siteSettings.tiktok}
                         onChange={(e) => setSiteSettings({ ...siteSettings, tiktok: e.target.value })}
                         placeholder="e.g. @ladydeeminimart or https://tiktok.com/@ladydeeminimart"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                       />
                     </div>
                   </div>
@@ -1667,7 +1782,7 @@ export default function AdminDashboardPage() {
               {/* Group 4: Announcement Bar */}
               <div className="space-y-4">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-store-forest" />
+                  <Sliders className="w-3.5 h-3.5 text-brand-green-dark" />
                   <span>4. Top Announcement Notification Banner</span>
                 </h3>
 
@@ -1680,7 +1795,7 @@ export default function AdminDashboardPage() {
                     value={siteSettings.announcement}
                     onChange={(e) => setSiteSettings({ ...siteSettings, announcement: e.target.value })}
                     placeholder="e.g. Free delivery on orders over ₦50,000 across Lagos"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                   />
                 </div>
               </div>
@@ -1690,7 +1805,7 @@ export default function AdminDashboardPage() {
                 <button
                   type="submit"
                   disabled={settingsSaving}
-                  className="px-6 py-3 rounded-xl bg-store-forest hover:bg-emerald-900 text-white font-extrabold text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-60"
+                  className="px-6 py-3 rounded-xl bg-brand-green-dark hover:bg-emerald-900 text-white font-extrabold text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-60"
                 >
                   {settingsSaving ? (
                     <>
@@ -1752,8 +1867,8 @@ export default function AdminDashboardPage() {
                       required
                       value={adminNewUsername}
                       onChange={(e) => setAdminNewUsername(e.target.value)}
-                      placeholder="e.g. adeola_admin"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                      placeholder="Enter admin username"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                     />
                   </div>
 
@@ -1767,7 +1882,7 @@ export default function AdminDashboardPage() {
                       value={adminCurrentPassword}
                       onChange={(e) => setAdminCurrentPassword(e.target.value)}
                       placeholder="Enter current password"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                     />
                   </div>
 
@@ -1778,17 +1893,18 @@ export default function AdminDashboardPage() {
                     <input
                       type="password"
                       required
+                      minLength={8}
                       value={adminNewPassword}
                       onChange={(e) => setAdminNewPassword(e.target.value)}
-                      placeholder="Enter new password"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:border-store-forest outline-none text-slate-900"
+                      placeholder="Minimum 8 characters"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:border-brand-green-dark outline-none text-slate-900"
                     />
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-2">
                   <span className="text-[11px] text-slate-500">
-                    Default credentials: <code>adeola_admin</code> / <code>AdeolaStores2026!</code>
+                    Passwords are scrypt-hashed and protected via signed session cookies.
                   </span>
 
                   <button
@@ -1817,11 +1933,11 @@ export default function AdminDashboardPage() {
             {/* Local Catalog Product Image Asset Picker */}
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
               <div className="flex items-center gap-2 mb-2">
-                <CheckCircle className="w-4 h-4 text-store-forest" />
+                <CheckCircle className="w-4 h-4 text-brand-green-dark" />
                 <h3 className="text-sm font-bold text-slate-900">Store Product Assets (GitHub Hosted)</h3>
               </div>
               <p className="text-xs text-slate-500 mb-4">
-                All 86 store products use optimized WebP images stored directly in GitHub (<code>/public/images/products/</code>). Click any asset path below to copy it for use in recipes or new inventory items:
+                All {products.length} store products use optimized WebP images stored directly in GitHub (<code>/public/images/products/</code>). Click any asset path below to copy it for use in recipes or new inventory items:
               </p>
 
               <div className="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs font-mono">
@@ -1851,10 +1967,10 @@ export default function AdminDashboardPage() {
                   <div
                     key={asset}
                     onClick={() => copyAssetPath(asset)}
-                    className="flex items-center justify-between p-2 rounded-lg border border-slate-200 hover:border-store-forest bg-slate-50/50 cursor-pointer transition"
+                    className="flex items-center justify-between p-2 rounded-lg border border-slate-200 hover:border-brand-green-dark bg-slate-50/50 cursor-pointer transition"
                   >
                     <span className="truncate">{asset}</span>
-                    <span className="text-[10px] text-store-forest font-bold shrink-0 ml-2">
+                    <span className="text-[10px] text-brand-green-dark font-bold shrink-0 ml-2">
                       {copiedAsset === asset ? 'Copied!' : 'Copy'}
                     </span>
                   </div>
@@ -1870,7 +1986,7 @@ export default function AdminDashboardPage() {
                   href="https://github.com/emmyWebsite237/Adeola-Stores"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-store-forest text-slate-700 transition"
+                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-brand-green-dark text-slate-700 transition"
                 >
                   <span className="font-semibold">GitHub Repository (Code &amp; Assets)</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
@@ -1879,7 +1995,7 @@ export default function AdminDashboardPage() {
                   href="https://dashboard.paystack.com"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-store-forest text-slate-700 transition"
+                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-brand-green-dark text-slate-700 transition"
                 >
                   <span className="font-semibold">Paystack Dashboard</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
@@ -1888,7 +2004,7 @@ export default function AdminDashboardPage() {
                   href="https://supabase.com/dashboard"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-store-forest text-slate-700 transition"
+                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-brand-green-dark text-slate-700 transition"
                 >
                   <span className="font-semibold">Cloud Database Console</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
@@ -1897,7 +2013,7 @@ export default function AdminDashboardPage() {
                   href="https://vercel.com/dashboard"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-store-forest text-slate-700 transition"
+                  className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:border-brand-green-dark text-slate-700 transition"
                 >
                   <span className="font-semibold">Vercel Deployment Dashboard</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />

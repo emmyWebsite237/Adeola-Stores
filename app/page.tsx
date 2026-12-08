@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { ArrowRight, Sparkles, ChefHat, ShieldCheck, Clock, Truck } from 'lucide-react';
+import { ArrowRight, ChefHat, ShieldCheck, Truck } from 'lucide-react';
 import { RECIPES } from '@/data/recipes';
 import { BUNDLE_PACKS } from '@/data/bundles';
+import { PRODUCTS, DELIVERY_ZONES } from '@/data/products';
 import RecipeCard from '@/components/recipe/RecipeCard';
 import BrevoNewsletter from '@/components/ui/BrevoNewsletter';
 import HomeProductSections from '@/components/home/HomeProductSections';
@@ -49,12 +50,12 @@ export default function HomePage() {
               {/* Stats Bar */}
               <div className="pt-6 border-t border-brand-line-2 flex items-center justify-center lg:justify-start gap-8 text-left">
                 <div>
-                  <span className="font-extrabold text-xl sm:text-2xl text-brand-ink block">78+</span>
+                  <span className="font-extrabold text-xl sm:text-2xl text-brand-ink block">{PRODUCTS.length}+</span>
                   <span className="text-xs text-brand-muted font-medium">Original Staples</span>
                 </div>
                 <div className="h-8 w-px bg-brand-line" />
                 <div>
-                  <span className="font-extrabold text-xl sm:text-2xl text-brand-ink block">7</span>
+                  <span className="font-extrabold text-xl sm:text-2xl text-brand-ink block">{DELIVERY_ZONES.length}</span>
                   <span className="text-xs text-brand-muted font-medium">Delivery Zones</span>
                 </div>
                 <div className="h-8 w-px bg-brand-line" />
@@ -208,8 +209,8 @@ export default function HomePage() {
                     <span className="text-lg font-extrabold text-brand-amber block leading-none">
                       {formatNaira(bundle.price)}
                     </span>
-                    <span className="text-[10px] text-gray-400 line-through">
-                      {formatNaira(bundle.oldPrice)}
+                    <span className="text-[10px] text-gray-300">
+                      {bundle.itemsCount}-item pack
                     </span>
                   </div>
                   <Link

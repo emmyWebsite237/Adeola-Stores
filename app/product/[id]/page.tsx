@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -13,16 +13,21 @@ import {
   Minus,
   MessageCircle,
   CheckCircle2,
+  AlertCircle,
   ThumbsUp,
   MessageSquare,
   Send,
   ChevronDown,
+  ArrowLeft,
 } from 'lucide-react';
-import { formatNaira, calculateDiscount, generateWhatsAppLink } from '@/lib/utils';
+import { formatNaira, generateWhatsAppLink } from '@/lib/utils';
 import { useCartStore } from '@/lib/store/useCartStore';
 import { useStoreProducts } from '@/lib/useStoreProducts';
+import { useSiteSettings } from '@/lib/useSiteSettings';
+import { BUNDLE_PACKS, STUDENT_PACKS } from '@/data/bundles';
 import { useProductFeedbackSummary, getOrCreateVisitorKey } from '@/lib/useProductFeedback';
 import { supabase, isSupabaseConfigured } from '@/lib/db/supabase';
+import { Product } from '@/types/product';
 import ProductCard from '@/components/product/ProductCard';
 
 interface ProductComment {
@@ -37,67 +42,141 @@ export default function ProductDetailPage() {
   const router = useRouter();
   const productId = params?.id as string;
 
-  const { products } = useStoreProducts();
-  const product = products.find((p) => p.id === productId) || products[0];
+  const { products, loading: productsLoading } = useStoreProducts();
+  const { settings } = useSiteSettings();
+
+  const product = useMemo<Product | null>(() => {
+    const found = products.find((p) => p.id === productId);
+    if (found) return found;
+
+    // Resolve bundle-* items from BUNDLE_PACKS / STUDENT_PACKS
+    if (productId?.startsWith('bundle-')) {
+      const slug = productId.slice('bundle-'.length);
+      const b = BUNDLE_PACKS.find((x) => x.id === slug);
+      if (b) {
+        return {
+          id: productId,
+          name: b.name,
+          category: 'household-bundles',
+          price: b.price,
+          size: `${b.items.length}-Item Bundle Pack`,
+          image: b.image || '/images/shop-interior.jpg',
+          rating: 4.9,
+          reviewCount: 0,
+          stock: 50,
+          short: b.tagline,
+          description: b.tagline,
+          features: b.items.map((it) => `${it.name} — ${it.size}`),
+          specs: { 'Pack Contents': `${b.items.length} items`, 'Ideal For': b.idealFor },
+        };
+      }
+      const s = STUDENT_PACKS.find((x) => x.id === slug);
+      if (s) {
+        return {
+          id: productId,
+          name: s.name,
+          category: 'student-campus-deals',
+          price: s.price,
+          size: `${s.items.length}-Item Campus Pack`,
+          image: '/images/products/super-pack-indomie-carton.webp',
+          rating: 4.9,
+          reviewCount: 0,
+          stock: 50,
+          short: s.tagline,
+          description: s.tagline,
+          features: s.items.map((it) => `${it.name} — ${it.size}`),
+          specs: { 'Pack Contents': `${s.items.length} items` },
+        };
+      }
+    }
+
+    return null;
+  }, [products, productId]);
+
   const { addItem, toggleWishlist, isInWishlist } = useCartStore();
   const { likeCount, likedByMe, toggleLike, updateSummaryFromDetail } =
-    useProductFeedbackSummary(product.id);
+    useProductFeedbackSummary(product?.id || productId || '');
 
   const [qty, setQty] = useState<number>(1);
   const [added, setAdded] = useState<boolean>(false);
 
-  // Comments & feedback state
   const [comments, setComments] = useState<ProductComment[]>([]);
-  const [commentText, setCommentText] = useState('');
   const [commentAuthor, setCommentAuthor] = useState('');
-  const [userId, setUserId] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState('');
   const [postingComment, setPostingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [showAllComments, setShowAllComments] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    // Autofill signed-in user name/username if available
-    const client = supabase;
-    if (client && isSupabaseConfigured) {
-      client.auth.getSession().then(({ data }) => {
-        const u = data?.session?.user;
-        if (u) {
-          setUserId(u.id);
-          const uname = u.user_metadata?.username
-            ? `@${u.user_metadata.username}`
-            : u.user_metadata?.full_name || '';
-          if (uname) setCommentAuthor(uname);
-        }
-      });
-    }
+    if (!supabase || !isSupabaseConfigured) return;
+    supabase.auth.getUser().then(({ data }) => {
+      const u = data?.user;
+      if (u) {
+        setCurrentUserId(u.id);
+        const fallbackName =
+          u.user_metadata?.username ||
+          u.user_metadata?.full_name ||
+          u.email?.split('@')[0] ||
+          '';
+        if (fallbackName) setCommentAuthor((prev) => prev || fallbackName);
+      }
+    });
   }, []);
 
   useEffect(() => {
+    if (!product) return;
     const voterKey = getOrCreateVisitorKey();
-    fetch(`/api/products/feedback?productId=${encodeURIComponent(product.id)}&voterKey=${encodeURIComponent(voterKey)}`, {
-      cache: 'no-store',
-    })
+    fetch(
+      `/api/products/feedback?productId=${encodeURIComponent(product.id)}&voterKey=${encodeURIComponent(voterKey)}`,
+      { cache: 'no-store' }
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && Array.isArray(data.comments)) {
           setComments(data.comments);
           updateSummaryFromDetail({
-            likeCount: Number(data.likeCount ?? 0),
-            likedByMe: Boolean(data.likedByMe),
+            likeCount: Number(data.likeCount || 0),
             commentCount: data.comments.length,
+            likedByMe: Boolean(data.likedByMe),
           });
         }
       })
       .catch(() => {});
-  }, [product.id, updateSummaryFromDetail]);
+  }, [product?.id]);
+
+  if (!product) {
+    if (productsLoading) {
+      return (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 text-center text-xs font-bold text-brand-muted">
+          Loading product details...
+        </div>
+      );
+    }
+
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
+        <h1 className="text-2xl font-extrabold text-brand-ink">Product Not Found</h1>
+        <p className="text-xs sm:text-sm text-brand-muted">
+          We couldn&apos;t find the item you&apos;re looking for. It may have been updated or removed.
+        </p>
+        <Link
+          href="/shop"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-brand-green text-white text-xs font-bold hover:bg-brand-green-dark transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Browse All Groceries</span>
+        </Link>
+      </div>
+    );
+  }
 
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    setCommentError(null);
-    const trimmed = commentText.trim();
-    if (!trimmed) return;
-
+    const clean = commentText.trim();
+    if (!clean) return;
     setPostingComment(true);
+    setCommentError(null);
     try {
       const res = await fetch('/api/products/feedback', {
         method: 'POST',
@@ -106,13 +185,13 @@ export default function ProductDetailPage() {
           action: 'add_comment',
           productId: product.id,
           author: commentAuthor.trim() || 'Ladydee Shopper',
-          userId: userId || undefined,
-          text: trimmed,
+          userId: currentUserId,
+          text: clean,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setCommentError(data.error || 'Could not post comment');
+        setCommentError(data.error || 'Could not post comment.');
       } else if (Array.isArray(data.comments)) {
         setComments(data.comments);
         setCommentText('');
@@ -126,32 +205,35 @@ export default function ProductDetailPage() {
   };
 
   const isWished = isInWishlist(product.id);
-  const discount = calculateDiscount(product.price, product.oldPrice);
   const isOutOfStock = product.stock <= 0;
+  const maxQty = product.stock > 0 ? Math.min(99, product.stock) : 1;
 
   const relatedProducts = products
     .filter((p) => p.category === product.category && p.id !== product.id)
     .slice(0, 4);
 
   const handleAddToCart = () => {
+    if (isOutOfStock) return;
     addItem(product, qty);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   };
 
   const handleBuyNow = () => {
+    if (isOutOfStock) return;
     addItem(product, qty);
     router.push('/checkout');
   };
 
+  const cleanWa = (settings.whatsapp || settings.phone || '').replace(/[^0-9]/g, '');
   const whatsappMessage = `Hello Ladydee Minimart, I would like to order: ${product.name} (${product.size}) - ${formatNaira(product.price * qty)} (Qty: ${qty})`;
-  const waLink = generateWhatsAppLink('08000000000', whatsappMessage);
+  const waLink = cleanWa ? generateWhatsAppLink(cleanWa, whatsappMessage) : null;
 
   const displayedComments = showAllComments ? comments : comments.slice(0, 3);
+  const specEntries = Object.entries(product.specs || {});
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-      {/* Breadcrumb Navigation */}
       <nav className="flex items-center gap-2 text-xs text-brand-muted">
         <Link href="/" className="hover:text-brand-green">Home</Link>
         <span>/</span>
@@ -160,20 +242,13 @@ export default function ProductDetailPage() {
         <span className="text-brand-ink font-bold truncate max-w-xs">{product.name}</span>
       </nav>
 
-      {/* Main PDP Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* Media / Image */}
         <div className="lg:col-span-6 bg-white rounded-3xl border border-brand-line p-8 flex items-center justify-center relative aspect-square shadow-soft">
           <img
             src={product.image}
             alt={product.name}
             className="max-h-full max-w-full object-contain"
           />
-          {discount > 0 && (
-            <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-brand-coral text-white text-xs font-extrabold uppercase shadow-sm">
-              Save {discount}%
-            </span>
-          )}
           <button
             type="button"
             onClick={() => toggleWishlist(product.id)}
@@ -189,7 +264,6 @@ export default function ProductDetailPage() {
           </button>
         </div>
 
-        {/* Product Info & Action */}
         <div className="lg:col-span-6 space-y-5">
           <div>
             <span className="text-xs font-bold text-brand-green uppercase tracking-wider block mb-1">
@@ -201,24 +275,25 @@ export default function ProductDetailPage() {
             <div className="flex flex-wrap items-center gap-3 text-xs text-brand-muted mt-2">
               <span className="font-semibold text-brand-ink">{product.size}</span>
               <span>·</span>
-              <span className="text-brand-green font-bold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {isOutOfStock ? 'Out of Stock' : 'In Stock — Ready to Dispatch'}
-              </span>
+              {isOutOfStock ? (
+                <span className="text-brand-coral font-bold flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  Out of Stock
+                </span>
+              ) : (
+                <span className="text-brand-green font-bold flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  In Stock ({product.stock} available)
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Pricing + Compact Like Bar (separate from Wishlist) */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-brand-line-2">
             <div className="flex items-baseline gap-3">
               <span className="text-3xl font-extrabold text-brand-green">
                 {formatNaira(product.price)}
               </span>
-              {product.oldPrice && (
-                <span className="text-base text-gray-400 line-through">
-                  {formatNaira(product.oldPrice)}
-                </span>
-              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -248,15 +323,37 @@ export default function ProductDetailPage() {
             {product.description}
           </p>
 
-          {/* Quantity and Actions */}
+          {(product.features?.length > 0 || specEntries.length > 0) && (
+            <div className="bg-[#fbfcfb] rounded-2xl border border-brand-line-2 p-4 space-y-2 text-xs">
+              {product.features?.length > 0 && (
+                <ul className="space-y-1 text-slate-700 list-disc list-inside">
+                  {product.features.map((feat, i) => (
+                    <li key={i}>{feat}</li>
+                  ))}
+                </ul>
+              )}
+              {specEntries.length > 0 && (
+                <div className="pt-2 border-t border-brand-line-2 grid grid-cols-2 gap-2">
+                  {specEntries.map(([k, v]) => (
+                    <div key={k}>
+                      <span className="text-brand-muted">{k}: </span>
+                      <span className="font-bold text-brand-ink">{v}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-4 pt-1">
             <div className="flex items-center gap-4">
               <span className="text-xs font-bold text-brand-ink">Quantity:</span>
               <div className="inline-flex items-center bg-[#f4f6f4] rounded-full border border-brand-line h-10 px-1">
                 <button
                   type="button"
+                  disabled={isOutOfStock}
                   onClick={() => setQty(Math.max(1, qty - 1))}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-brand-ink hover:bg-white"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-brand-ink hover:bg-white disabled:opacity-40"
                   aria-label="Decrease quantity"
                 >
                   <Minus className="w-4 h-4 stroke-[2.5]" />
@@ -264,8 +361,9 @@ export default function ProductDetailPage() {
                 <span className="w-10 text-center text-sm font-extrabold">{qty}</span>
                 <button
                   type="button"
-                  onClick={() => setQty(Math.min(99, qty + 1))}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-brand-ink hover:bg-white"
+                  disabled={isOutOfStock}
+                  onClick={() => setQty(Math.min(maxQty, qty + 1))}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-brand-ink hover:bg-white disabled:opacity-40"
                   aria-label="Increase quantity"
                 >
                   <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -278,39 +376,39 @@ export default function ProductDetailPage() {
                 type="button"
                 onClick={handleAddToCart}
                 disabled={isOutOfStock}
-                className={`py-3.5 px-6 rounded-full font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all ${
+                className={`py-3.5 px-6 rounded-full font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                   added
                     ? 'bg-brand-amber text-brand-ink'
                     : 'bg-brand-green hover:bg-brand-green-dark text-white shadow-brand-green/20'
                 }`}
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>{added ? 'Added to Cart!' : 'Add to Cart'}</span>
+                <span>{isOutOfStock ? 'Out of Stock' : added ? 'Added to Cart!' : 'Add to Cart'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleBuyNow}
                 disabled={isOutOfStock}
-                className="py-3.5 px-6 rounded-full font-bold text-sm bg-white hover:bg-brand-green-soft text-brand-ink border border-brand-line transition-all text-center"
+                className="py-3.5 px-6 rounded-full font-bold text-sm bg-white hover:bg-brand-green-soft text-brand-ink border border-brand-line transition-all text-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Buy Now (Checkout)
               </button>
             </div>
 
-            {/* WhatsApp Direct Order Button */}
-            <a
-              href={waLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-3 px-6 rounded-full font-bold text-xs bg-[#25D366]/10 text-[#128C7E] hover:bg-[#25D366]/20 border border-[#25D366]/30 flex items-center justify-center gap-2 transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-              <span>Order on WhatsApp directly</span>
-            </a>
+            {waLink && (
+              <a
+                href={waLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 px-6 rounded-full font-bold text-xs bg-[#25D366]/10 text-[#128C7E] hover:bg-[#25D366]/20 border border-[#25D366]/30 flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>Order on WhatsApp directly</span>
+              </a>
+            )}
           </div>
 
-          {/* Trust Perks */}
           <div className="grid grid-cols-2 gap-3 pt-5 border-t border-brand-line-2 text-xs text-brand-muted">
             <div className="flex items-center gap-2">
               <Truck className="w-4 h-4 text-brand-green" />
@@ -332,7 +430,7 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
-      {/* Compact, Space-Saving Customer Likes & Comments Section */}
+      {/* Comments Section */}
       <section id="comments" className="bg-white rounded-3xl border border-brand-line p-5 sm:p-6 shadow-soft space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-line-2 pb-3">
           <div className="flex items-center gap-2">
@@ -356,7 +454,6 @@ export default function ProductDetailPage() {
           </button>
         </div>
 
-        {/* Compact Single-Row Comment Composer */}
         <form onSubmit={handlePostComment} className="flex flex-col sm:flex-row gap-2">
           <input
             type="text"
@@ -389,7 +486,6 @@ export default function ProductDetailPage() {
           <p className="text-[11px] font-bold text-red-600">{commentError}</p>
         )}
 
-        {/* Compact Comments List */}
         {comments.length === 0 ? (
           <p className="text-xs text-brand-muted py-2">
             No comments yet. Be the first shopper to leave a reaction or comment!
@@ -425,7 +521,6 @@ export default function ProductDetailPage() {
         )}
       </section>
 
-      {/* Related Products Carousel */}
       {relatedProducts.length > 0 && (
         <section className="pt-8 border-t border-brand-line-2">
           <h2 className="text-xl sm:text-2xl font-extrabold text-brand-ink mb-6">

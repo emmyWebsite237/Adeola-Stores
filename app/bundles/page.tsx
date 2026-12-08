@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Tag, Check, ShoppingBag, ShieldCheck, Truck } from 'lucide-react';
+import { Tag, Check, ShoppingBag } from 'lucide-react';
 import { BUNDLE_PACKS, BundlePack } from '@/data/bundles';
 import { formatNaira } from '@/lib/utils';
 import { useCartStore } from '@/lib/store/useCartStore';
@@ -17,13 +17,11 @@ export default function BundlesPage() {
       name: bundle.name,
       category: 'household-bundles',
       price: bundle.price,
-      oldPrice: bundle.oldPrice,
       size: `${bundle.items.length}-Item Bundle Pack`,
-      image: bundle.image || '/images/scene-hero.png',
+      image: bundle.image || '/images/shop-interior.jpg',
       rating: 4.9,
-      reviewCount: 24,
+      reviewCount: 0,
       stock: 50,
-      badge: 'deal',
       short: bundle.tagline,
       description: `Includes: ${bundle.items.map((it) => `${it.name} (${it.size})`).join(', ')}`,
       features: bundle.items.map((it) => `${it.name} — ${it.size}`),
@@ -36,12 +34,11 @@ export default function BundlesPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-      {/* Page Header */}
       <div className="bg-gradient-to-r from-emerald-950 via-[#14532d] to-teal-900 rounded-3xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden border border-emerald-800/40">
         <div className="max-w-2xl space-y-3 relative z-10">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-amber-950 text-xs font-black uppercase tracking-wider shadow-sm">
             <Tag className="w-3.5 h-3.5" />
-            <span>Market Bundles &amp; Student Campus Packs</span>
+            <span>Market Bundles &amp; Pantry Kits</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
@@ -49,12 +46,11 @@ export default function BundlesPage() {
           </h1>
 
           <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-            Buying groceries piecemeal is expensive. Our curated market bundles and student campus packs pool your monthly and weekly staples together so you save thousands of Naira on every order.
+            Curated monthly and weekend staple packs assembled from our Lagos warehouse so you can restock your kitchen in one tap.
           </p>
         </div>
       </div>
 
-      {/* Bundles Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {BUNDLE_PACKS.map((bundle) => {
           const isAdded = addedBundleId === bundle.id;
@@ -71,7 +67,7 @@ export default function BundlesPage() {
                     alt={bundle.name}
                     className="w-full h-full object-cover"
                   />
-                  <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-brand-coral text-white text-xs font-extrabold uppercase shadow-sm">
+                  <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-brand-green text-white text-xs font-extrabold uppercase shadow-sm">
                     {bundle.badge}
                   </span>
                 </div>
@@ -89,7 +85,6 @@ export default function BundlesPage() {
                     </p>
                   </div>
 
-                  {/* Included Items List */}
                   <div className="bg-brand-cream p-4 rounded-2xl border border-brand-line-2 space-y-2">
                     <span className="text-[11px] font-extrabold uppercase text-brand-ink block mb-2">
                       Included Pantry Staples ({bundle.items.length}):
@@ -104,20 +99,16 @@ export default function BundlesPage() {
                 </div>
               </div>
 
-              {/* Price & Add to Cart */}
               <div className="p-5 sm:p-6 pt-0 border-t border-brand-line-2 flex flex-col gap-3">
                 <div className="flex items-baseline justify-between mt-3">
                   <div>
                     <span className="text-xl font-extrabold text-brand-ink block">
                       {formatNaira(bundle.price)}
                     </span>
-                    <span className="text-xs text-gray-400 line-through">
-                      Original: {formatNaira(bundle.oldPrice)}
+                    <span className="text-xs text-gray-500">
+                      Complete {bundle.items.length}-item bundle
                     </span>
                   </div>
-                  <span className="text-xs font-extrabold text-brand-green bg-brand-green-soft px-2.5 py-1 rounded-full">
-                    Save {formatNaira(bundle.savings)}
-                  </span>
                 </div>
 
                 <button

@@ -40,25 +40,28 @@ export default function SuggestionsPage() {
 
     try {
       const client = supabase;
-      if (client && isSupabaseConfigured) {
-        const { error } = await client.from('recipe_suggestions').insert({
-          combo_name: comboName.trim(),
-          ingredients: ingredients.trim() || null,
-          customer_name: name.trim() || null,
-          customer_email: email.trim() || null,
-          notes: notes.trim() || null,
-        });
+      if (!client || !isSupabaseConfigured) {
+        setErrorMsg('Suggestions database is not configured right now.');
+        setLoading(false);
+        return;
+      }
 
-        if (error) {
-          console.error('Error saving suggestion:', error.message);
-        }
+      const { error } = await client.from('recipe_suggestions').insert({
+        combo_name: comboName.trim(),
+        ingredients: ingredients.trim() || null,
+        customer_name: name.trim() || null,
+        customer_email: email.trim() || null,
+        notes: notes.trim() || null,
+      });
+
+      if (error) {
+        setErrorMsg(error.message || 'Could not submit your suggestion. Please try again.');
+        return;
       }
 
       setSubmitted(true);
     } catch (err: any) {
-      console.error('Failed to submit suggestion:', err);
-      // Still show success to customer
-      setSubmitted(true);
+      setErrorMsg(err?.message || 'Failed to submit suggestion. Please try again.');
     } finally {
       setLoading(false);
     }

@@ -130,6 +130,12 @@ export default function RecipeCard({ recipe }: RecipeCardProps) {
                   <div
                     key={ingredient.productId}
                     onClick={() => handleToggle(ingredient.productId)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleToggle(ingredient.productId);
+                      }
+                    }}
                     role="button"
                     tabIndex={0}
                     className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all cursor-pointer ${

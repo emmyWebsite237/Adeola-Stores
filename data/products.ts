@@ -643,7 +643,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     "id": "peak-refill-big-size-groceries-section",
-    "name": "Peak Refill Big Size (Groceries section)",
+    "name": "Peak Full Cream Milk Refill Big Size",
     "category": "milk-dairy",
     "price": 10500,
     "size": "Each",
@@ -748,6 +748,28 @@ export const PRODUCTS: Product[] = [
     "specs": {
       "Brand": "Nestlé NAN",
       "Size": "Each",
+      "Quality": "Sealed Original Pack"
+    }
+  },
+  {
+    "id": "lactogen-infant-formula",
+    "name": "Lactogen 1 Infant Formula",
+    "category": "baby-care",
+    "price": 8500,
+    "size": "400g Tin",
+    "image": "/images/products/lactogen-infant-formula.webp",
+    "rating": 4.8,
+    "reviewCount": 9,
+    "stock": 35,
+    "short": "Nestlé Lactogen",
+    "description": "Gentle starter infant milk formula enriched with essential vitamins and minerals for babies from birth to 6 months.",
+    "features": [
+      "Brand: Nestlé Lactogen",
+      "Size: 400g Tin"
+    ],
+    "specs": {
+      "Brand": "Nestlé Lactogen",
+      "Size": "400g Tin",
       "Quality": "Sealed Original Pack"
     }
   },

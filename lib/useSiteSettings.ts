@@ -28,7 +28,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcement: 'Free delivery on orders over ₦50,000 across Lagos',
 };
 
-// Memory cache to prevent layout shift between navigation
 let cachedSettings: SiteSettings | null = null;
 
 export function useSiteSettings() {
@@ -40,7 +39,7 @@ export function useSiteSettings() {
 
     async function fetchSettings() {
       try {
-        const res = await fetch('/api/settings');
+        const res = await fetch('/api/settings', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (data?.settings && mounted) {

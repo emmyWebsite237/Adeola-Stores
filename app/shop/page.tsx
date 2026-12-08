@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, Suspense } from 'react';
+import { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SlidersHorizontal, ArrowUpDown, X, Loader2 } from 'lucide-react';
 import { CATEGORIES } from '@/data/products';
@@ -18,38 +18,32 @@ function ShopContent() {
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
-  // Sync state if URL searchParam changes
-  useMemo(() => {
-    if (catParam) setSelectedCat(catParam);
+  // Sync state whenever URL searchParam changes (including returning to "All Aisles")
+  useEffect(() => {
+    setSelectedCat(catParam || 'all');
   }, [catParam]);
 
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      // Category filter
-      if (selectedCat !== 'all' && p.category !== selectedCat) return false;
-      // Search query filter
-      if (queryParam) {
-        const query = queryParam.toLowerCase();
-        const matches =
-          p.name.toLowerCase().includes(query) ||
-          p.category.toLowerCase().includes(query) ||
-          p.short.toLowerCase().includes(query);
-        if (!matches) return false;
-      }
-      // In stock filter
-      if (inStockOnly && p.stock <= 0) return false;
-
-      return true;
-    }).sort((a, b) => {
-      if (sortBy === 'price-asc') return a.price - b.price;
-      if (sortBy === 'price-desc') return b.price - a.price;
-      if (sortBy === 'discount') {
-        const discA = a.oldPrice ? a.oldPrice - a.price : 0;
-        const discB = b.oldPrice ? b.oldPrice - b.price : 0;
-        return discB - discA;
-      }
-      return 0; // featured default
-    });
+    return products
+      .filter((p) => {
+        if (selectedCat !== 'all' && p.category !== selectedCat) return false;
+        if (queryParam) {
+          const query = queryParam.toLowerCase();
+          const matches =
+            p.name.toLowerCase().includes(query) ||
+            p.category.toLowerCase().includes(query) ||
+            (p.short || '').toLowerCase().includes(query) ||
+            (p.description || '').toLowerCase().includes(query);
+          if (!matches) return false;
+        }
+        if (inStockOnly && p.stock <= 0) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'price-asc') return a.price - b.price;
+        if (sortBy === 'price-desc') return b.price - a.price;
+        return 0;
+      });
   }, [products, selectedCat, queryParam, inStockOnly, sortBy]);
 
   return (
@@ -90,7 +84,6 @@ function ShopContent() {
               <option value="featured">Sort: Featured</option>
               <option value="price-asc">Price: Low to High</option>
               <option value="price-desc">Price: High to Low</option>
-              <option value="discount">Biggest Discount</option>
             </select>
             <ArrowUpDown className="w-3 h-3 text-brand-muted absolute right-3 pointer-events-none" />
           </div>
@@ -192,9 +185,26 @@ function ShopContent() {
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-brand-line">
                 <span className="font-bold text-base text-brand-ink">Filter Groceries</span>
-                <button onClick={() => setDrawerOpen(false)} className="p-1 text-gray-400">
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Close filters"
+                  className="p-1 text-gray-400"
+                >
                   <X className="w-5 h-5" />
                 </button>
+              </div>
+
+              <div className="py-4 border-b border-brand-line-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-brand-ink cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={inStockOnly}
+                    onChange={(e) => setInStockOnly(e.target.checked)}
+                    className="rounded text-brand-green focus:ring-brand-green accent-brand-green"
+                  />
+                  <span>In Stock items only</span>
+                </label>
               </div>
 
               <div className="py-4 space-y-3">

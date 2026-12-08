@@ -110,13 +110,16 @@ export default function UsernameSetupModal() {
       // Bind referral code if user arrived via a referral link (e.g. Google OAuth signup)
       try {
         const storedRef = localStorage.getItem('ladydee_referral_code');
-        if (storedRef) {
+        const sessionData = client ? await client.auth.getSession() : null;
+        const token = sessionData?.data?.session?.access_token;
+        if (storedRef && token) {
           await fetch('/api/referrals', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
             body: JSON.stringify({
-              newUserId: sessionUser.id,
-              newUserEmail: sessionUser.email || '',
               newUserName: profile?.full_name || sessionUser.user_metadata?.full_name || clean,
               referralCode: storedRef,
             }),
@@ -132,9 +135,8 @@ export default function UsernameSetupModal() {
         });
       }
 
+      setBusy(false);
       setIsOpen(false);
-      // Reload page to reflect updated username throughout header and session
-      window.location.reload();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save username. Please try again.');
       setBusy(false);

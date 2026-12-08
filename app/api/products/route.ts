@@ -38,10 +38,6 @@ export async function GET() {
         name: live.name || base.name,
         category: live.category || base.category,
         price: typeof live.price === 'number' ? live.price : Number(live.price || base.price),
-        oldPrice:
-          live.old_price !== null && live.old_price !== undefined
-            ? Number(live.old_price)
-            : base.oldPrice,
         size: live.size || base.size,
         image: live.image || base.image,
         description: live.description || base.description,
@@ -63,7 +59,6 @@ export async function GET() {
         name: extra.name || 'Ladydee Item',
         category: extra.category || 'pantry-grains',
         price: Number(extra.price || 0),
-        oldPrice: extra.old_price ? Number(extra.old_price) : undefined,
         size: extra.size || 'Standard',
         image: extra.image || '/images/product-placeholder.svg',
         rating: Number(extra.rating || 4.8),

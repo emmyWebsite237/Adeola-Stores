@@ -1,7 +1,26 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/db/supabase';
+import {
+  SUPABASE_URL,
+  isServerSupabaseConfigured,
+  supabaseServiceHeaders,
+} from '@/lib/db/serverAdmin';
+import { verifyAdminSession } from '@/lib/auth/serverAuth';
 
-// Standard fallback values if database is empty or offline
+export const dynamic = 'force-dynamic';
+
+const ALLOWED_SETTING_KEYS = new Set([
+  'phone',
+  'email',
+  'whatsapp',
+  'instagram',
+  'facebook',
+  'twitter',
+  'tiktok',
+  'address',
+  'delivery_zones',
+  'announcement',
+]);
+
 const DEFAULT_SETTINGS: Record<string, string> = {
   phone: '+234 800 000 0000',
   email: 'support@ladydeestores.com',
@@ -16,29 +35,25 @@ const DEFAULT_SETTINGS: Record<string, string> = {
 };
 
 export async function GET() {
-  if (!supabase) {
+  if (!isServerSupabaseConfigured) {
     return NextResponse.json({ settings: DEFAULT_SETTINGS, source: 'default' });
   }
 
   try {
-    const { data, error } = await supabase
-      .from('site_settings')
-      .select('key, value');
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_settings?select=key,value`, {
+      headers: supabaseServiceHeaders(),
+      cache: 'no-store',
+    });
 
-    if (error) {
-      console.warn('[API /api/settings GET]:', error.message);
+    if (!res.ok) {
       return NextResponse.json({ settings: DEFAULT_SETTINGS, source: 'fallback' });
     }
 
+    const data = await res.json();
     const settingsMap: Record<string, string> = { ...DEFAULT_SETTINGS };
-    if (data && Array.isArray(data)) {
-      data.forEach((row) => {
-        if (
-          row.key &&
-          !row.key.startsWith('product_feedback_') &&
-          !row.key.startsWith('referral_link_') &&
-          !row.key.startsWith('referral_roster_')
-        ) {
+    if (Array.isArray(data)) {
+      data.forEach((row: any) => {
+        if (row?.key && ALLOWED_SETTING_KEYS.has(row.key)) {
           settingsMap[row.key] = row.value || '';
         }
       });
@@ -52,6 +67,15 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const session = verifyAdminSession(request);
+  if (!session.valid) {
+    return NextResponse.json({ error: 'Admin authentication required.' }, { status: 401 });
+  }
+
+  if (!isServerSupabaseConfigured) {
+    return NextResponse.json({ error: 'Server database configuration is missing.' }, { status: 503 });
+  }
+
   try {
     const body = await request.json();
     const { settings } = body;
@@ -60,23 +84,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Settings object is required' }, { status: 400 });
     }
 
-    if (!supabase) {
-      return NextResponse.json({ error: 'Supabase is not configured' }, { status: 500 });
+    const now = new Date().toISOString();
+    const updates = Object.entries(settings)
+      .filter(([key]) => ALLOWED_SETTING_KEYS.has(key))
+      .map(([key, value]) => ({
+        key,
+        value: String(value ?? '').trim(),
+        updated_at: now,
+        updated_by: session.username || 'admin',
+      }));
+
+    if (updates.length === 0) {
+      return NextResponse.json({ error: 'No valid setting keys provided.' }, { status: 400 });
     }
 
-    const updates = Object.entries(settings).map(([key, value]) => ({
-      key,
-      value: String(value ?? '').trim(),
-      updated_at: new Date().toISOString(),
-    }));
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_settings?on_conflict=key`, {
+      method: 'POST',
+      headers: supabaseServiceHeaders({
+        Prefer: 'resolution=merge-duplicates',
+      }),
+      body: JSON.stringify(updates),
+    });
 
-    const { error } = await supabase
-      .from('site_settings')
-      .upsert(updates, { onConflict: 'key' });
-
-    if (error) {
-      console.error('[API /api/settings POST Error]:', error.message);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!res.ok) {
+      const errText = await res.text();
+      return NextResponse.json({ error: errText || 'Failed to save settings.' }, { status: 500 });
     }
 
     return NextResponse.json({

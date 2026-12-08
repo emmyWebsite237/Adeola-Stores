@@ -1,8 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
-import { ShoppingBag, ArrowRight, ShieldCheck, Tag, Trash2 } from 'lucide-react';
+import { ShoppingBag, ArrowRight, ShieldCheck, Trash2 } from 'lucide-react';
 import { useCartStore } from '@/lib/store/useCartStore';
 import { DELIVERY_ZONES } from '@/data/products';
 import { formatNaira } from '@/lib/utils';
@@ -13,49 +12,28 @@ export default function CartPage() {
   const {
     items,
     clearCart,
-    coupon,
-    applyCoupon,
-    removeCoupon,
     zoneId,
     setZoneId,
     getSubtotal,
-    getDiscount,
     getDeliveryFee,
     getTotal,
     getTotalCount,
   } = useCartStore();
 
-  const [promoCode, setPromoCode] = useState('');
-  const [promoError, setPromoError] = useState('');
-
   const subtotal = getSubtotal();
-  const discount = getDiscount();
   const deliveryFee = getDeliveryFee();
   const total = getTotal();
   const count = getTotalCount();
-  const vat = Math.round((subtotal - discount) * 0.075);
-
-  const handleApplyPromo = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPromoError('');
-    if (!promoCode.trim()) return;
-    const ok = applyCoupon(promoCode);
-    if (!ok) {
-      setPromoError('Invalid coupon code or minimum subtotal not met.');
-    } else {
-      setPromoCode('');
-    }
-  };
 
   if (items.length === 0) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
-        <div className="w-20 h-20 rounded-full bg-brand-green-soft text-brand-green flex items-center justify-center mx-auto">
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-5">
+        <div className="w-20 h-20 rounded-full bg-brand-green-soft text-brand-green mx-auto flex items-center justify-center">
           <ShoppingBag className="w-10 h-10" />
         </div>
-        <h1 className="text-2xl font-extrabold text-brand-ink">Your basket is currently empty</h1>
-        <p className="text-xs sm:text-sm text-brand-muted max-w-sm mx-auto">
-          You haven't added any groceries to your basket yet. Check out popular staples or authentic recipes to get started!
+        <h1 className="text-2xl font-extrabold text-brand-ink">Your Grocery Basket is Empty</h1>
+        <p className="text-sm text-brand-muted max-w-md mx-auto">
+          Add fresh Lagos groceries, cooking oils, rice, or one-tap recipe bundles into your basket to get started.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4">
           <Link
@@ -93,7 +71,6 @@ export default function CartPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Items List & Milestone Meter */}
         <div className="lg:col-span-7 space-y-6">
           <FreeDeliveryMeter />
 
@@ -103,7 +80,6 @@ export default function CartPage() {
             ))}
           </div>
 
-          {/* Delivery Zone Selector */}
           <div className="bg-white rounded-3xl border border-brand-line p-5 sm:p-6 shadow-soft space-y-3">
             <h3 className="text-xs font-extrabold text-brand-ink uppercase tracking-wider">
               Choose Your Delivery Destination
@@ -136,37 +112,27 @@ export default function CartPage() {
           </div>
         </div>
 
-        {/* Right: Summary Card & Pay Button */}
         <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-28">
           <div className="bg-white rounded-3xl border border-brand-line p-6 shadow-soft space-y-5">
             <h3 className="text-sm font-extrabold text-brand-ink uppercase tracking-wider">
               Order Summary
             </h3>
 
-            {/* Calculations Breakdown */}
             <div className="space-y-2.5 text-xs">
               <div className="flex justify-between text-brand-muted">
                 <span>Subtotal ({count} items)</span>
                 <span className="font-bold text-brand-ink">{formatNaira(subtotal)}</span>
               </div>
 
-              {discount > 0 && (
-                <div className="flex justify-between text-brand-green font-bold">
-                  <span>Promo Discount ({coupon?.code})</span>
-                  <span>−{formatNaira(discount)}</span>
-                </div>
-              )}
-
               <div className="flex justify-between text-brand-muted">
                 <span>Delivery Fee</span>
                 <span className="font-bold text-brand-ink">
-                  {deliveryFee === 0 ? <strong className="text-brand-green font-bold">FREE</strong> : formatNaira(deliveryFee)}
+                  {deliveryFee === 0 ? (
+                    <strong className="text-brand-green font-bold">FREE</strong>
+                  ) : (
+                    formatNaira(deliveryFee)
+                  )}
                 </span>
-              </div>
-
-              <div className="flex justify-between text-brand-muted">
-                <span>VAT (7.5%)</span>
-                <span className="font-bold text-brand-ink">{formatNaira(vat)}</span>
               </div>
 
               <div className="pt-3 border-t border-brand-line-2 flex justify-between items-baseline text-base font-extrabold text-brand-ink">
@@ -175,39 +141,6 @@ export default function CartPage() {
               </div>
             </div>
 
-            {/* Promo Code Box */}
-            <div className="pt-3 border-t border-brand-line-2">
-              {coupon ? (
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-brand-green-soft text-brand-green text-xs font-bold">
-                  <div className="flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5" />
-                    <span>Coupon '{coupon.code}' Applied!</span>
-                  </div>
-                  <button type="button" onClick={removeCoupon} className="text-brand-coral hover:underline">
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleApplyPromo} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={promoCode}
-                    onChange={(e) => setPromoCode(e.target.value)}
-                    placeholder="Try WELCOME10 or LADYDEE5"
-                    className="flex-1 px-3 py-2 bg-[#f4f6f4] rounded-xl text-xs uppercase font-bold text-brand-ink outline-none focus:bg-white border border-brand-line"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-xl bg-brand-ink text-white font-bold text-xs hover:bg-black transition-colors"
-                  >
-                    Apply
-                  </button>
-                </form>
-              )}
-              {promoError && <p className="text-[11px] text-brand-coral mt-1.5">{promoError}</p>}
-            </div>
-
-            {/* Checkout Action */}
             <Link
               href="/checkout"
               className="w-full py-3.5 rounded-full bg-brand-green hover:bg-brand-green-dark text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-green/20 transition-all text-center"
