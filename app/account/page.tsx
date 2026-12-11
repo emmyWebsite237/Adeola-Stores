@@ -97,7 +97,26 @@ export default function AccountPage() {
 
   const { products } = useStoreProducts();
   const wishlist = useCartStore((s) => s.wishlist);
+  const addItem = useCartStore((s) => s.addItem);
   const wishedProducts = products.filter((p) => wishlist.includes(p.id));
+  const [reorderedRef, setReorderedRef] = useState<string | null>(null);
+
+  const handleReorder = (ord: StoreOrderRecord) => {
+    let added = 0;
+    for (const line of ord.items || []) {
+      const matched =
+        products.find((p) => p.id === line.id) ||
+        products.find((p) => p.name.toLowerCase() === String(line.name || '').toLowerCase());
+      if (matched && matched.stock > 0) {
+        addItem(matched, Math.max(1, Number(line.qty || 1)));
+        added += 1;
+      }
+    }
+    if (added > 0) {
+      setReorderedRef(ord.reference);
+      setTimeout(() => setReorderedRef(null), 2600);
+    }
+  };
 
   const getAccessToken = async (): Promise<string | null> => {
     if (!supabase) return null;
@@ -838,7 +857,30 @@ export default function AccountPage() {
                           </div>
 
                           <div className="border-t border-slate-200 pt-3">
-                            <span className="font-bold text-slate-700 block mb-2">Baskets &amp; Produce:</span>
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                              <span className="font-bold text-slate-700">Baskets &amp; Produce:</span>
+                              <button
+                                type="button"
+                                onClick={() => handleReorder(ord)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                  reorderedRef === ord.reference
+                                    ? 'bg-brand-amber text-brand-ink'
+                                    : 'bg-brand-green text-white hover:bg-brand-green-dark'
+                                }`}
+                              >
+                                {reorderedRef === ord.reference ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                    <span>Added to Basket</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                    <span>Reorder All Items</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
                             <div className="space-y-1.5">
                               {ord.items.map((it, idx) => (
                                 <div key={idx} className="flex justify-between text-slate-600">

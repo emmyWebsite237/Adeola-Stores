@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, X, ArrowRight } from 'lucide-react';
+import { Search, X, ArrowRight, Plus, Check } from 'lucide-react';
 import { useStoreProducts } from '@/lib/useStoreProducts';
+import { useCartStore } from '@/lib/store/useCartStore';
 import { formatNaira } from '@/lib/utils';
 import Link from 'next/link';
 
@@ -12,6 +13,8 @@ const POPULAR_SEARCHES = ['Rice', 'Indomie', 'Milk', 'Vegetable Oil', 'Spaghetti
 export default function MobileSearchRow() {
   const router = useRouter();
   const { products } = useStoreProducts();
+  const addItem = useCartStore((s) => s.addItem);
+  const getItemQuantity = useCartStore((s) => s.getItemQuantity);
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -103,27 +106,60 @@ export default function MobileSearchRow() {
           ) : filteredProducts.length > 0 ? (
             <div>
               <div className="p-2">
-                {filteredProducts.map((p) => (
-                  <Link
-                    key={p.id}
-                    href={`/product/${p.id}`}
-                    onClick={() => setIsOpen(false)}
-                    className="flex items-center justify-between gap-3 p-2 rounded-xl hover:bg-brand-green-soft transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-gray-100 flex-shrink-0 flex items-center justify-center overflow-hidden border border-brand-line-2">
-                        <img src={p.image} alt={p.name} className="w-7 h-7 object-contain" />
-                      </div>
-                      <div className="truncate">
-                        <p className="text-xs font-bold text-brand-ink truncate">{p.name}</p>
-                        <p className="text-[10px] text-brand-muted">{p.size}</p>
-                      </div>
+                {filteredProducts.map((p) => {
+                  const inBasketQty = getItemQuantity(p.id);
+                  const outOfStock = p.stock <= 0;
+                  return (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-brand-green-soft transition-colors"
+                    >
+                      <Link
+                        href={`/product/${p.id}`}
+                        onClick={() => setIsOpen(false)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1"
+                      >
+                        <div className="w-9 h-9 rounded-lg bg-gray-100 flex-shrink-0 flex items-center justify-center overflow-hidden border border-brand-line-2">
+                          <img src={p.image} alt={p.name} className="w-7 h-7 object-contain" />
+                        </div>
+                        <div className="truncate min-w-0">
+                          <p className="text-xs font-bold text-brand-ink truncate">{p.name}</p>
+                          <p className="text-[10px] text-brand-muted">
+                            {p.size} &bull;{' '}
+                            <strong className="text-brand-green">{formatNaira(p.price)}</strong>
+                          </p>
+                        </div>
+                      </Link>
+
+                      <button
+                        type="button"
+                        disabled={outOfStock}
+                        onClick={() => addItem(p, 1)}
+                        className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-colors ${
+                          outOfStock
+                            ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                            : inBasketQty > 0
+                            ? 'bg-brand-amber text-brand-ink hover:bg-amber-300'
+                            : 'bg-brand-green text-white hover:bg-brand-green-dark'
+                        }`}
+                      >
+                        {outOfStock ? (
+                          <span>Out</span>
+                        ) : inBasketQty > 0 ? (
+                          <>
+                            <Check className="w-3 h-3 stroke-[3]" />
+                            <span>In Bag ({inBasketQty})</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3 h-3 stroke-[2.5]" />
+                            <span>Add</span>
+                          </>
+                        )}
+                      </button>
                     </div>
-                    <span className="text-xs font-extrabold text-brand-green flex-shrink-0">
-                      {formatNaira(p.price)}
-                    </span>
-                  </Link>
-                ))}
+                  );
+                })}
               </div>
               <Link
                 href={`/shop?q=${encodeURIComponent(query.trim())}`}

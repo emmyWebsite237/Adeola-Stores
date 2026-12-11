@@ -6,10 +6,23 @@ import { useStoreProducts } from '@/lib/useStoreProducts';
 import ProductCard from '@/components/product/ProductCard';
 
 export default function HomeProductSections() {
-  const { products } = useStoreProducts();
-  const featuredProducts = products.slice(0, 8);
+  const { products, loading } = useStoreProducts();
+
+  // Prioritize bestsellers & most-reviewed in-stock staples on the homepage
+  const featuredProducts = [...products]
+    .sort((a, b) => {
+      const aStock = a.stock > 0 ? 1 : 0;
+      const bStock = b.stock > 0 ? 1 : 0;
+      if (aStock !== bStock) return bStock - aStock;
+      const aBest = a.badge === 'bestseller' ? 1 : 0;
+      const bBest = b.badge === 'bestseller' ? 1 : 0;
+      if (aBest !== bBest) return bBest - aBest;
+      return (b.reviewCount || 0) - (a.reviewCount || 0);
+    })
+    .slice(0, 8);
+
   const pantryHighlights = products
-    .filter((p) => p.category === 'pantry-grains' || p.category === 'condiments-canned')
+    .filter((p) => (p.category === 'pantry-grains' || p.category === 'condiments-canned') && p.stock > 0)
     .slice(0, 4);
 
   return (
@@ -47,7 +60,10 @@ export default function HomeProductSections() {
         <div className="flex items-center justify-between gap-4 mb-6">
           <div>
             <h2 className="text-xl sm:text-2xl font-extrabold text-brand-ink">Popular This Week</h2>
-            <p className="text-xs text-brand-muted">The staples Nigerian households reorder most.</p>
+            <p className="text-xs text-brand-muted">
+              The staples Nigerian households reorder most.
+              {loading && <span className="ml-2 text-brand-green font-semibold">Syncing live stock…</span>}
+            </p>
           </div>
           <Link href="/shop" className="text-xs font-bold text-brand-green hover:underline">
             Browse All {products.length} Items &rarr;

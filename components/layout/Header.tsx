@@ -17,7 +17,8 @@ import {
   ArrowRight,
   Trash2,
   ExternalLink,
-  Phone
+  Phone,
+  Plus
 } from 'lucide-react';
 import { useCartStore } from '@/lib/store/useCartStore';
 import { useStoreProducts } from '@/lib/useStoreProducts';
@@ -25,6 +26,7 @@ import { formatNaira } from '@/lib/utils';
 import { supabase, isSupabaseConfigured, getUserProfile, UserProfile } from '@/lib/db/supabase';
 import { useSiteSettings } from '@/lib/useSiteSettings';
 import MobileSearchRow from './MobileSearchRow';
+import FreeDeliveryMeter from '@/components/cart/FreeDeliveryMeter';
 
 export default function Header() {
   const pathname = usePathname();
@@ -36,7 +38,7 @@ export default function Header() {
 
   // Cart store & live catalog
   const { products } = useStoreProducts();
-  const { items, wishlist, removeItem, setQuantity, getTotal, getSubtotal } = useCartStore();
+  const { items, wishlist, addItem, removeItem, setQuantity, getTotal, getSubtotal } = useCartStore();
   const totalCount = useCartStore((s) => s.getTotalCount());
   const wishlistCount = wishlist.length;
 
@@ -582,7 +584,9 @@ export default function Header() {
             {/* Bottom Actions */}
             {items.length > 0 && (
               <div className="p-6 border-t border-brand-line bg-white space-y-3">
-                <div className="flex items-center justify-between text-xs">
+                <FreeDeliveryMeter />
+
+                <div className="flex items-center justify-between text-xs pt-1">
                   <span className="text-slate-500 font-bold">Subtotal:</span>
                   <span className="font-extrabold text-base text-brand-green">
                     {formatNaira(getSubtotal())}
@@ -669,19 +673,48 @@ export default function Header() {
                       </div>
                     </div>
 
-                    <Link
-                      href={`/product/${prod.id}`}
-                      onClick={() => setWishlistDrawerOpen(false)}
-                      className="px-3 py-1.5 rounded-xl bg-brand-green text-white text-[11px] font-bold hover:bg-brand-green-dark"
-                    >
-                      View
-                    </Link>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={prod.stock <= 0}
+                        onClick={() => addItem(prod, 1)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+                          prod.stock <= 0
+                            ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                            : 'bg-brand-green text-white hover:bg-brand-green-dark'
+                        }`}
+                      >
+                        <Plus className="w-3 h-3 stroke-[2.5]" />
+                        <span>{prod.stock <= 0 ? 'Out' : 'Add'}</span>
+                      </button>
+                      <Link
+                        href={`/product/${prod.id}`}
+                        onClick={() => setWishlistDrawerOpen(false)}
+                        className="px-2.5 py-1.5 rounded-xl bg-white border border-brand-line text-brand-ink text-[11px] font-bold hover:border-brand-green hover:text-brand-green"
+                      >
+                        View
+                      </Link>
+                    </div>
                   </div>
                 ))
               )}
             </div>
 
-            <div className="p-6 border-t border-brand-line bg-white">
+            <div className="p-6 border-t border-brand-line bg-white space-y-2">
+              {wishedProducts.some((p) => p.stock > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    wishedProducts.forEach((p) => {
+                      if (p.stock > 0) addItem(p, 1);
+                    });
+                    setWishlistDrawerOpen(false);
+                  }}
+                  className="w-full py-2.5 rounded-2xl bg-brand-green hover:bg-brand-green-dark text-white text-xs font-extrabold transition-colors"
+                >
+                  Add All Available to Basket
+                </button>
+              )}
               <Link
                 href="/account"
                 onClick={() => setWishlistDrawerOpen(false)}

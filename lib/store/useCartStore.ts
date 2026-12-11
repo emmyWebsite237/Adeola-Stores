@@ -8,9 +8,11 @@ interface CartState {
   items: CartItem[];
   wishlist: string[];
   zoneId: string;
+  lastAdded: { name: string; quantity: number; ts: number } | null;
 
   // Cart Actions
   addItem: (product: Product, quantity?: number) => void;
+  clearLastAdded: () => void;
   removeItem: (productId: string) => void;
   setQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
@@ -45,6 +47,7 @@ export const useCartStore = create<CartState>()(
       items: [],
       wishlist: [],
       zoneId: 'mainland',
+      lastAdded: null,
 
       addItem: (product, quantity = 1) => {
         if (typeof product.stock === 'number' && product.stock <= 0) {
@@ -52,19 +55,27 @@ export const useCartStore = create<CartState>()(
         }
         const { items } = get();
         const existing = items.find((it) => it.id === product.id);
+        const now = Date.now();
         if (existing) {
           const nextQty = clampQuantity(existing.quantity + quantity, product.stock);
+          const addedCount = Math.max(0, nextQty - existing.quantity);
           set({
             items: items.map((it) =>
               it.id === product.id ? { ...it, product, quantity: nextQty } : it
             ),
+            lastAdded: addedCount > 0 ? { name: product.name, quantity: addedCount, ts: now } : get().lastAdded,
           });
         } else {
           const nextQty = clampQuantity(quantity, product.stock);
           if (nextQty <= 0) return;
-          set({ items: [...items, { id: product.id, product, quantity: nextQty }] });
+          set({
+            items: [...items, { id: product.id, product, quantity: nextQty }],
+            lastAdded: { name: product.name, quantity: nextQty, ts: now },
+          });
         }
       },
+
+      clearLastAdded: () => set({ lastAdded: null }),
 
       removeItem: (productId) => {
         set({ items: get().items.filter((it) => it.id !== productId) });
@@ -136,6 +147,11 @@ export const useCartStore = create<CartState>()(
     }),
     {
       name: 'ladydee_cart_v1',
+      partialize: (state) => ({
+        items: state.items,
+        wishlist: state.wishlist,
+        zoneId: state.zoneId,
+      }),
     }
   )
 );

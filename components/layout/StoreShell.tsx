@@ -10,6 +10,7 @@ import Footer from './Footer';
 import AIAssistantWidget from '@/components/ui/AIAssistantWidget';
 import UsernameSetupModal from '@/components/ui/UsernameSetupModal';
 import ReferralTracker from '@/components/ui/ReferralTracker';
+import CartToast from '@/components/ui/CartToast';
 
 /**
  * Client-side wrapper that renders the standard store chrome
@@ -39,6 +40,7 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
       </div>
       <Footer />
       <MobileBottomNav />
+      <CartToast />
       <AIAssistantWidget />
       <UsernameSetupModal />
       <Suspense fallback={null}>

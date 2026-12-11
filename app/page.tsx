@@ -5,6 +5,8 @@ import { BUNDLE_PACKS } from '@/data/bundles';
 import { PRODUCTS, DELIVERY_ZONES } from '@/data/products';
 import RecipeCard from '@/components/recipe/RecipeCard';
 import BrevoNewsletter from '@/components/ui/BrevoNewsletter';
+import HomeCategoryAisles from '@/components/home/HomeCategoryAisles';
+import DeliveryZoneEstimator from '@/components/home/DeliveryZoneEstimator';
 import HomeProductSections from '@/components/home/HomeProductSections';
 import { formatNaira } from '@/lib/utils';
 
@@ -111,6 +113,9 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 1.5 SHOP BY SUPERMARKET AISLE */}
+      <HomeCategoryAisles />
+
       {/* 2. THE KILLER FEATURE: "COOK TONIGHT" (RECIPE-TO-CART HUB) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
@@ -154,7 +159,7 @@ export default function HomePage() {
                 Save Big with Ladydee Packs
               </h2>
               <p className="text-xs sm:text-sm text-gray-300 mt-1 max-w-xl">
-                Bulk food bundles put together for Nigerian homes. Stack groceries together and pay far less than buying individual pieces!
+                Curated monthly and weekend pantry packs assembled from our Lagos warehouse for easy household restocking.
               </p>
             </div>
             <Link
@@ -228,6 +233,9 @@ export default function HomePage() {
 
       {/* 4 & 5. FLASH DEALS & POPULAR EVERYDAY GROCERIES (Live Catalog Synced) */}
       <HomeProductSections />
+
+      {/* 5.5 DELIVERY ZONES & TRUSTED BRANDS */}
+      <DeliveryZoneEstimator />
 
       {/* 6. BREVO NEWSLETTER */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
